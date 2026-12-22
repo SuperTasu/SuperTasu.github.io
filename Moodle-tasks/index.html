@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>課題ボード</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", Meiryo, sans-serif; background: #f3f5f8; color: #1f2933; }
+  header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid #dde3ea; padding: 10px 14px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; flex: 1; }
+  .ver { font-size: 11px; color: #8795a1; }
+  button, select, input, textarea { font: inherit; }
+  button { border: 0; border-radius: 8px; padding: 8px 12px; background: #e4e9ef; cursor: pointer; }
+  button.primary { background: #2563eb; color: #fff; }
+  button.danger { background: #fde8e8; color: #b91c1c; }
+  button.small { padding: 4px 9px; font-size: 13px; }
+  select, input[type=text], input[type=datetime-local], textarea { border: 1px solid #cbd5e0; border-radius: 8px; padding: 8px; background: #fff; width: 100%; }
+  select.me { width: auto; }
+  main { padding: 12px 14px 90px; max-width: 760px; margin: 0 auto; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .chip { background: #fff; border: 1px solid #dde3ea; border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  .chip b { color: #c62828; }
+  h2 { font-size: 14px; color: #52606d; margin: 18px 0 6px; }
+  .card { background: #fff; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .card.done { opacity: .65; }
+  .title { font-weight: 700; font-size: 16px; }
+  .meta { font-size: 12px; color: #616e7c; margin-top: 2px; }
+  .due.soon { color: #c62828; font-weight: 700; }
+  .note { font-size: 13px; margin-top: 6px; white-space: pre-wrap; color: #3e4c59; }
+  .people { margin-top: 8px; display: grid; gap: 4px; }
+  .person { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: #f7f9fb; cursor: pointer; }
+  .person input { width: 20px; height: 20px; }
+  .person.ok { background: #e6f4ea; color: #1b5e20; }
+  .person.ng { background: #fdecea; color: #b71c1c; }
+  .person small { margin-left: auto; opacity: .7; }
+  .actions { margin-top: 8px; display: flex; gap: 8px; justify-content: flex-end; }
+  .fab { position: fixed; right: 16px; bottom: 16px; border-radius: 999px; padding: 14px 20px; box-shadow: 0 4px 10px rgba(0,0,0,.25); z-index: 6; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end; justify-content: center; z-index: 20; }
+  .modal.open { display: flex; }
+  .sheet { background: #fff; width: 100%; max-width: 560px; border-radius: 16px 16px 0 0; padding: 16px; max-height: 92vh; overflow: auto; }
+  .sheet h3 { margin: 0 0 12px; }
+  label.f { display: block; font-size: 13px; color: #52606d; margin: 10px 0 4px; }
+  .checks label { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+  .checks input { width: 20px; height: 20px; }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 84px; background: #1f2933; color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 30; max-width: 90%; display: none; }
+  .empty { text-align: center; color: #7b8794; padding: 30px 0; }
+  ol { padding-left: 20px; line-height: 1.7; }
+  code { background: #eef2f6; padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+  .err { color: #b91c1c; font-size: 13px; margin-top: 6px; }
+</style>
+<script src="config.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="row">
+    <h1>課題ボード <span class="ver" id="ver"></span></h1>
+    <select id="me" class="me" title="あなたは誰?"></select>
+    <button id="btnMembers" class="small">メンバー</button>
+  </div>
+</header>
+
+<main id="main"></main>
+<button id="fab" class="fab primary">＋ 課題を追加</button>
+
+<!-- 課題の追加・編集 -->
+<div class="modal" id="taskModal"><div class="sheet">
+  <h3 id="taskModalTitle">課題を追加</h3>
+  <label class="f">課題名 *</label>
+  <input type="text" id="fTitle" placeholder="例: 第5回レポート">
+  <label class="f">科目</label>
+  <input type="text" id="fCourse" placeholder="例: 基礎解析学2演習">
+  <label class="f">期限</label>
+  <input type="datetime-local" id="fDue">
+  <label class="f">メモ</label>
+  <textarea id="fNote" rows="3"></textarea>
+  <label class="f">もう終わっている人</label>
+  <div class="checks" id="fDone"></div>
+  <div class="actions">
+    <button id="taskCancel">キャンセル</button>
+    <button id="taskSave" class="primary">保存</button>
+  </div>
+</div></div>
+
+<!-- メンバー管理 -->
+<div class="modal" id="memberModal"><div class="sheet">
+  <h3>メンバー</h3>
+  <div id="memberList"></div>
+  <label class="f">新しいメンバーを追加</label>
+  <div class="row"><input type="text" id="fMember" placeholder="名前(例: ゆうま)" style="flex:1"><button id="memberAdd" class="primary">追加</button></div>
+  <div class="actions"><button id="memberClose">閉じる</button></div>
+</div></div>
+
+<!-- 最初の設定 -->
+<div class="modal" id="setupModal"><div class="sheet">
+  <h3>最初の設定(1回だけ)</h3>
+  <p style="font-size:14px">みんなで課題を共有するための「データの置き場所(無料)」を作ります。</p>
+  <ol style="font-size:14px">
+    <li><code>console.firebase.google.com</code> をGoogleアカウントで開き、「プロジェクトを追加」→ 名前は何でもOK → Googleアナリティクスはオフで作成。</li>
+    <li>左のメニュー「構築」→「Realtime Database」→「データベースを作成」→ 場所は「シンガポール」→「テストモードで開始」→ 有効にする。</li>
+    <li>上の「ルール」タブを開き、中身を <code>{"rules":{".read":true,".write":true}}</code> に書き換えて「公開」(期限切れを防ぐため)。</li>
+    <li>「データ」タブの上に出ている <code>https://….firebasedatabase.app</code> のURLをコピーして、下に貼り付け。</li>
+  </ol>
+  <input type="text" id="fDbUrl" placeholder="https://xxxx-default-rtdb.asia-southeast1.firebasedatabase.app">
+  <div class="err" id="setupErr"></div>
+  <div class="actions"><button id="setupSave" class="primary">接続する</button></div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const VERSION = "1.0";
+const PATCH = "v1.0 課題ボード公開(課題の追加・編集・削除、だれが終わったかの記録、完了の通知)";
+document.getElementById('ver').textContent = 'v' + VERSION;
+
+const CFG = (window.APP_CONFIG = window.APP_CONFIG || {});
+const LS = window.localStorage;
+let members = {}, tasks = {}, loaded = false, editingId = null, pollTimer = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dbUrl = () => (CFG.dbUrl || LS.getItem('dbUrl') || '').replace(/\/+$/, '');
+const me = () => LS.getItem('me') || '';
+
+/* ---------- Realtime Database (REST) ---------- */
+async function api(method, path, body, query) {
+  const url = `${dbUrl()}/${path}.json${query || ''}`;
+  const r = await fetch(url, { method, headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+/* ---------- 画面 ---------- */
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 5000);
+}
+function fmtDue(s) {
+  if (!s) return '';
+  const d = new Date(s); if (isNaN(d)) return s;
+  const w = '日月火水木金土'[d.getDay()];
+  return `${d.getMonth() + 1}/${d.getDate()}(${w}) ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+function fmtTs(ts) { const d = new Date(ts); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+const memberIds = () => Object.keys(members);
+const isAllDone = t => memberIds().length > 0 && memberIds().every(m => t.done && t.done[m]);
+
+function renderMe() {
+  const sel = $('me'); const ids = memberIds();
+  sel.innerHTML = '<option value="">わたし: 未選択</option>' + ids.map(i => `<option value="${i}">わたし: ${esc(members[i].name)}</option>`).join('');
+  sel.value = ids.includes(me()) ? me() : '';
+  syncAndroid();
+}
+
+function render() {
+  const ids = memberIds();
+  const list = Object.entries(tasks).map(([id, t]) => ({ id, ...t }));
+  list.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+  const open = list.filter(t => !isAllDone(t)), closed = list.filter(isAllDone);
+
+  let h = '';
+  if (ids.length) {
+    h += '<div class="chips">' + ids.map(m => {
+      const n = list.filter(t => !(t.done && t.done[m])).length;
+      return `<span class="chip">${esc(members[m].name)} 未完了 <b>${n}</b>件</span>`;
+    }).join('') + '</div>';
+  }
+  if (!ids.length) h += '<div class="empty">まず「メンバー」から、課題を共有する人を追加してください。</div>';
+  else if (!list.length) h += '<div class="empty">課題はまだありません。右下の「＋ 課題を追加」から登録できます。</div>';
+
+  if (open.length) h += '<h2>終わっていない課題</h2>' + open.map(card).join('');
+  if (closed.length) h += '<h2>全員終わった課題</h2>' + closed.map(card).join('');
+  $('main').innerHTML = h;
+}
+
+function card(t) {
+  const ids = memberIds();
+  const soon = t.due && !isAllDone(t) && (new Date(t.due) - Date.now()) < 48 * 3600 * 1000;
+  const people = ids.map(m => {
+    const ts = t.done && t.done[m];
+    return `<label class="person ${ts ? 'ok' : 'ng'}"><input type="checkbox" data-task="${t.id}" data-m="${m}" ${ts ? 'checked' : ''}>
+      <span>${ts ? '✅' : '❌'} ${esc(members[m].name)}</span><small>${ts ? '完了 ' + fmtTs(ts) : '未完了'}</small></label>`;
+  }).join('');
+  return `<div class="card ${isAllDone(t) ? 'done' : ''}">
+    <div class="title">${esc(t.title)}</div>
+    <div class="meta">${t.course ? esc(t.course) + '　' : ''}${t.due ? `<span class="due ${soon ? 'soon' : ''}">期限 ${fmtDue(t.due)}</span>` : ''}</div>
+    ${t.note ? `<div class="note">${esc(t.note)}</div>` : ''}
+    <div class="people">${people}</div>
+    <div class="actions"><button class="small" data-edit="${t.id}">編集</button><button class="small danger" data-del="${t.id}">削除</button></div>
+  </div>`;
+}
+
+/* ---------- データ取得・通知 ---------- */
+async function refresh() {
+  if (!dbUrl()) return;
+  try {
+    const [m, t, ev] = await Promise.all([
+      api('GET', 'members'), api('GET', 'tasks'),
+      api('GET', 'events', undefined, '?orderBy=' + encodeURIComponent('"$key"') + '&limitToLast=20')
+    ]);
+    members = m || {}; tasks = t || {};
+    renderMe(); render(); loaded = true;
+    handleEvents(ev || {});
+  } catch (e) { console.warn(e); }
+}
+
+function handleEvents(ev) {
+  const keys = Object.keys(ev).sort();
+  if (!keys.length) return;
+  const max = keys[keys.length - 1];
+  let last = LS.getItem('lastEvent');
+  if (last === null) { LS.setItem('lastEvent', max); if (window.Android) Android.markSeen(max); return; }
+  const fresh = keys.filter(k => k > last);
+  for (const k of fresh) {
+    const e = ev[k];
+    if (e.by && e.by === me()) continue;
+    const msg = `${e.memberName} が「${e.taskTitle}」を終わらせました`;
+    notify('課題が完了しました', msg);
+  }
+  if (fresh.length) { LS.setItem('lastEvent', max); if (window.Android) Android.markSeen(max); }
+}
+
+function notify(title, msg) {
+  toast('🔔 ' + msg);
+  if (window.Android && Android.notify) { Android.notify(title, msg); return; }
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try { new Notification(title, { body: msg }); } catch (e) {}
+  }
+}
+
+function syncAndroid() { if (window.Android && Android.setConfig) Android.setConfig(dbUrl(), me()); }
+
+/* ---------- 操作 ---------- */
+async function toggleDone(taskId, m, checked) {
+  const t = tasks[taskId]; if (!t) return;
+  t.done = t.done || {};
+  if (checked) t.done[m] = Date.now(); else delete t.done[m];
+  render();
+  try {
+    if (checked) {
+      await api('PUT', `tasks/${taskId}/done/${m}`, t.done[m]);
+      await api('POST', 'events', { type: 'done', by: me() || '', memberId: m, memberName: members[m].name, taskId, taskTitle: t.title, at: Date.now() });
+      // 自分が押した完了通知は自分には出さない
+      const ev = await api('GET', 'events', undefined, '?orderBy=' + encodeURIComponent('"$key"') + '&limitToLast=1');
+      const k = Object.keys(ev || {}).sort().pop(); if (k) { LS.setItem('lastEvent', k); if (window.Android) Android.markSeen(k); }
+    } else {
+      await api('DELETE', `tasks/${taskId}/done/${m}`);
+    }
+  } catch (e) { toast('保存に失敗しました。通信を確認してください'); refresh(); }
+}
+
+function openTask(id) {
+  editingId = id || null;
+  const t = id ? tasks[id] : {};
+  $('taskModalTitle').textContent = id ? '課題を編集' : '課題を追加';
+  $('fTitle').value = t.title || ''; $('fCourse').value = t.course || '';
+  $('fDue').value = t.due || ''; $('fNote').value = t.note || '';
+  $('fDone').innerHTML = memberIds().map(m => `<label><input type="checkbox" value="${m}" ${t.done && t.done[m] ? 'checked' : ''}> ${esc(members[m].name)}</label>`).join('') || '<div class="meta">先に「メンバー」を追加してください</div>';
+  $('taskModal').classList.add('open');
+}
+
+async function saveTask() {
+  const title = $('fTitle').value.trim();
+  if (!title) { toast('課題名を入力してください'); return; }
+  const checked = [...$('fDone').querySelectorAll('input:checked')].map(i => i.value);
+  const old = editingId ? (tasks[editingId].done || {}) : {};
+  const done = {}; checked.forEach(m => done[m] = old[m] || Date.now());
+  const data = { title, course: $('fCourse').value.trim(), due: $('fDue').value, note: $('fNote').value.trim(), done };
+  $('taskModal').classList.remove('open');
+  try {
+    if (editingId) await api('PUT', `tasks/${editingId}`, { ...tasks[editingId], ...data, done });
+    else await api('POST', 'tasks', { ...data, created: Date.now() });
+    // 編集で新しく「終わった」にした人がいれば通知
+    for (const m of checked) if (!old[m] && editingId) await api('POST', 'events', { type: 'done', by: me() || '', memberId: m, memberName: members[m].name, taskId: editingId, taskTitle: title, at: Date.now() });
+    toast('保存しました');
+  } catch (e) { toast('保存に失敗しました'); }
+  refresh();
+}
+
+async function delTask(id) {
+  if (!confirm(`「${tasks[id].title}」を削除しますか?`)) return;
+  try { await api('DELETE', `tasks/${id}`); } catch (e) { toast('削除に失敗しました'); }
+  refresh();
+}
+
+function renderMembers() {
+  $('memberList').innerHTML = memberIds().map(m => `<div class="row" style="margin-bottom:6px"><input type="text" value="${esc(members[m].name)}" data-mname="${m}" style="flex:1"><button class="small" data-mren="${m}">名前変更</button><button class="small danger" data-mdel="${m}">削除</button></div>`).join('') || '<div class="meta">まだいません</div>';
+}
+
+/* ---------- イベント ---------- */
+document.addEventListener('change', e => {
+  const c = e.target;
+  if (c.dataset && c.dataset.task) toggleDone(c.dataset.task, c.dataset.m, c.checked);
+});
+document.addEventListener('click', async e => {
+  const d = e.target.dataset || {};
+  if (d.edit) openTask(d.edit);
+  else if (d.del) delTask(d.del);
+  else if (d.mren) {
+    const v = document.querySelector(`[data-mname="${d.mren}"]`).value.trim();
+    if (v) { await api('PUT', `members/${d.mren}/name`, v); await refresh(); renderMembers(); toast('名前を変更しました'); }
+  } else if (d.mdel) {
+    if (confirm(`「${members[d.mdel].name}」を削除しますか?(この人の完了記録は表示されなくなります)`)) { await api('DELETE', `members/${d.mdel}`); await refresh(); renderMembers(); }
+  }
+});
+$('fab').onclick = () => openTask(null);
+$('taskCancel').onclick = () => $('taskModal').classList.remove('open');
+$('taskSave').onclick = saveTask;
+$('btnMembers').onclick = () => { renderMembers(); $('memberModal').classList.add('open'); };
+$('memberClose').onclick = () => $('memberModal').classList.remove('open');
+$('memberAdd').onclick = async () => {
+  const n = $('fMember').value.trim(); if (!n) return;
+  await api('POST', 'members', { name: n }); $('fMember').value = '';
+  await refresh(); renderMembers();
+  if (!me() && memberIds().length === 1) { LS.setItem('me', memberIds()[0]); renderMe(); }
+};
+$('me').onchange = e => { LS.setItem('me', e.target.value); syncAndroid(); };
+$('setupSave').onclick = async () => {
+  let u = $('fDbUrl').value.trim().replace(/\/+$/, '');
+  if (!/^https:\/\/.+/.test(u)) { $('setupErr').textContent = 'https:// から始まるURLを貼り付けてください'; return; }
+  LS.setItem('dbUrl', u);
+  try { await api('GET', 'members'); $('setupModal').classList.remove('open'); start(); }
+  catch (err) { LS.removeItem('dbUrl'); $('setupErr').textContent = '接続できませんでした。URLとルールの設定を確認してください(' + err.message + ')'; }
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+window.refresh = refresh;
+
+function start() {
+  syncAndroid();
+  refresh();
+  clearInterval(pollTimer); pollTimer = setInterval(() => { if (!document.hidden) refresh(); }, 8000);
+  if (!window.Android && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+}
+
+if (!dbUrl()) $('setupModal').classList.add('open'); else start();
+</script>
+</body>
+</html>
