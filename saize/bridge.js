@@ -1,8 +1,9 @@
 // GAS版のページをGitHub Pagesで動かすための橋渡し。
-// google.script.run の代わりに、
-//   読むとき: GASが書き出した data.json を表示し、つながっている端末ではGASの最新の内容で上書きする
-//   保存するとき: GASに送ってスプレッドシートに保存し、そのあと data.json を書き出してもらう
-// data.json は暗号化してある。アプリは合言葉と引き換えにGASから鍵をもらい、ブラウザはパスワードで鍵を開く。
+// データの本体は data.json（暗号化）。google.script.run の代わりに、
+//   読むとき: data.json を表示し、つながっている端末ではGASに新しい内容がないか聞く
+//             （GitHub Pages に反映されるまで1〜2分かかるため）
+//   保存するとき: GASに送り、GASが data.json を書き換えてGitHubに保存する
+// アプリは合言葉と引き換えにGASから鍵をもらい、ブラウザはパスワードで鍵を開く。
 // パスワードで開く中身には、保存に使うGASのURLも入っている。URL・合言葉・パスワードは公開ファイルに書かない。
 (function () {
   const REUSE_MS = 30000;
@@ -51,7 +52,7 @@
     }).finally(function () { clearTimeout(timer); });
   }
 
-  /* ---------- 暗号（GithubExport.gs の ghSeal_ と同じ形） ---------- */
+  /* ---------- 暗号（GithubExport.gs の sealAll_ と同じ形） ---------- */
   const subtle = window.crypto.subtle;
   const utf8 = function (t) { return new TextEncoder().encode(t); };
   const unb64 = function (t) { return Uint8Array.from(atob(t), function (c) { return c.charCodeAt(0); }); };
@@ -74,7 +75,9 @@
     const mk = await subtle.importKey('raw', await subKey(key, 'mac'), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
     if (!await subtle.verify('HMAC', mk, unb64(o.mac), both)) return null;
     const ek = await subtle.importKey('raw', await subKey(key, 'enc'), 'AES-CTR', false, ['decrypt']);
-    return JSON.parse(new TextDecoder().decode(await subtle.decrypt({ name: 'AES-CTR', counter: iv, length: 32 }, ek, ct)));
+    let plain = await subtle.decrypt({ name: 'AES-CTR', counter: iv, length: 32 }, ek, ct);
+    if (o.z) plain = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    return JSON.parse(new TextDecoder().decode(plain));
   }
 
   async function passKey(password, salt, iter) {
@@ -113,35 +116,45 @@
 
   /* ---------- 読み込み ---------- */
   let loading = null, loadedAt = 0;
-  const fresh = { dashboard: {}, analysis: {}, changeLog: null }; // GASから直接もらった内容 { at, data }
+  let data = null; // 今いちばん新しい内容
+
+  function take(d) {
+    if (data && (data.generatedAt || 0) > (d.generatedAt || 0)) return data;
+    data = d;
+    showUpdated(d.generatedAt);
+    if (window.onData) window.onData(d);
+    return d;
+  }
 
   function load() {
     if (loading && Date.now() - loadedAt < REUSE_MS) return loading;
     loadedAt = Date.now();
     loading = fetch('data.json?t=' + loadedAt, { cache: 'no-store' }).then(function (r) {
-      if (r.status === 404) throw new Error('まだデータがありません。GASから書き出してください。');
+      if (r.status === 404) throw new Error('まだデータがありません。');
       if (!r.ok) throw new Error('データを読み込めませんでした (' + r.status + ')');
       return r.json();
-    }).then(decode).then(function (d) { showUpdated(d.generatedAt); return d; });
+    }).then(decode).then(take);
     loading.catch(function () { loading = null; });
     return loading;
   }
 
-  // GASからもらった内容のほうが data.json より新しければ、そちらを使う
-  function newer(slot, d, old) { return slot && slot.at > (d.generatedAt || 0) ? slot.data : old; }
-
-  function keep(res) {
-    if (!res || !res.at) return;
-    if (res.data && res.data.monthShifts) {
-      const a = res.data.monthShifts[0].dateStr.split('-').map(Number);
-      fresh.dashboard[a[0] + '-' + a[1]] = { at: res.at, data: res.data };
-    }
-    if (res.changeLog) fresh.changeLog = { at: res.at, data: res.changeLog };
+  // GASに、もっと新しい内容がないか聞く。同時に何度も呼ばれるので1回にまとめる
+  let latestReq = null;
+  function latest() {
+    if (latestReq) return latestReq;
+    latestReq = post('getLatest', [data ? data.generatedAt : 0]).then(function (res) {
+      if (!res.success) throw new Error(res.message);
+      if (res.all) take(res.all);
+      return data;
+    });
+    const clear = function () { setTimeout(function () { latestReq = null; }, 2000); };
+    latestReq.then(clear, clear);
+    return latestReq;
   }
 
   function showUpdated(t) {
     const el = document.getElementById('dataUpdated');
-    if (el && t) el.textContent = 'データの書き出し: ' + new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    if (el && t) el.textContent = 'データの保存: ' + new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
 
   const pad = function (n) { return String(n).padStart(2, '0'); };
@@ -160,39 +173,30 @@
   const reads = {
     getAvailableYears: function (d) { return d.years; },
     getDashboardData: function (d, year, month) {
-      const k = year + '-' + month;
-      const res = newer(fresh.dashboard[k], d, d.dashboard[k]);
+      const res = d.dashboard[year + '-' + month];
       return res ? withToday(res) : none(year + '年' + month + '月のデータがありません。');
     },
     getAnalysisData: function (d, year, force, person) {
-      const k = year + '-' + (person === 'yuma' ? 'yuma' : 'yuto');
-      return newer(fresh.analysis[k], d, d.analysis[k]) || none(year + '年のデータがありません。');
+      return d.analysis[year + '-' + (person === 'yuma' ? 'yuma' : 'yuto')] || none(year + '年のデータがありません。');
     },
     getAccountData: function (d, year) { return d.account[year] || none(year + '年の口座データがありません。'); },
-    getChangeLog: function (d) { return newer(fresh.changeLog, d, d.changeLog); }
+    getChangeLog: function (d) { return d.changeLog; }
   };
 
-  // 先に data.json を表示し、GASの最新の内容が違っていれば、もう一度渡して描き直す
-  const live = { getDashboardData: true, getChangeLog: true };
-
+  // 先に手元の内容を表示し、GASの内容のほうが新しければ、もう一度渡して描き直す
   function read(name, args, ok, ng) {
-    let shown = null;
-    const first = load().then(function (d) {
-      const res = reads[name].apply(null, [d].concat(args));
-      shown = JSON.stringify(res);
+    const give = function (d) { return reads[name].apply(null, [d].concat(args)); };
+    load().then(function () {
+      const res = give(data), shown = JSON.stringify(res);
       if (ok) ok(res);
-      return d;
-    });
-    if (!conn || !live[name]) { first.catch(function (e) { if (ng) ng(e.message || String(e)); }); return; }
-    const second = post(name, args).then(function (res) {
-      if (!res.success) throw new Error(res.message);
-      keep({ at: res.at, data: name === 'getDashboardData' ? res.data : null, changeLog: name === 'getChangeLog' ? res.data : null });
-      return name === 'getDashboardData' ? withToday(res.data) : res.data;
-    });
-    first.then(function () {
-      second.then(function (res) { if (ok && JSON.stringify(res) !== shown) ok(res); }, function () {}); // つながらないときは data.json のまま
+      if (!conn) return;
+      latest().then(function () {
+        const now = give(data); // 待っている間に保存されることがあるので、いつも今の内容を使う
+        if (ok && JSON.stringify(now) !== shown) ok(now);
+      }, function () {}); // つながらないときは手元の内容のまま
     }, function (e) {
-      second.then(function (res) { if (ok) ok(res); }, function () { if (ng) ng(e.message || String(e)); });
+      if (!conn) { if (ng) ng(e.message || String(e)); return; }
+      latest().then(function () { if (ok) ok(give(data)); }, function () { if (ng) ng(e.message || String(e)); });
     });
   }
 
@@ -200,63 +204,46 @@
   const shiftWrites = { updateShift: 'yuto', deleteShift: 'yuto', updateBroShift: 'yuma', deleteBroShift: 'yuma' };
   let seen = {}; // 編集を始めたときの内容。保存のときにGASが今の内容と比べる
 
-  function snap(s) {
-    const pick = function (x) { x = x || {}; return { startTime: x.startTime || '', endTime: x.endTime || '', restTime: x.restTime || '', overtime: x.overtime || '', role: x.role || '' }; };
-    return { yuto: pick(s), yuma: pick(s.bro) };
-  }
+  function pick(x) { x = x || {}; return { startTime: x.startTime || '', endTime: x.endTime || '', restTime: x.restTime || '', overtime: x.overtime || '', role: x.role || '' }; }
+  function snap(s) { return { yuto: pick(s), yuma: pick(s.bro) }; }
   window.rememberShifts = function (shifts) {
     seen = {};
     shifts.forEach(function (s) { seen[s.dateStr] = snap(s); });
   };
 
-  function write(name, args, ok, ng) {
-    const who = shiftWrites[name], ds = args[0];
-    const base = who && seen[ds] ? seen[ds][who] : undefined;
-    post(name, args, base).then(function (res) {
-      if (res.changeLog && !res.at) res.at = Date.now();
-      keep(res);
-      if (who && res.data && res.data.monthShifts) {
-        // 次の保存は、今の内容を見たうえでの保存として扱う
-        const day = res.data.monthShifts.find(function (s) { return s.dateStr === ds; });
-        if (day) seen[ds] = snap(day);
-      }
-      if (res.conflict && window.onShiftConflict) window.onShiftConflict();
-      if (ok) ok(res);
-      if (res.success && who) queueSync(ds);
+  function save(name, args, base) {
+    status('GitHubに保存中...');
+    return post(name, args, base).then(function (res) {
+      if (res.all) take(res.all);
+      if (res.success) status('GitHubに保存しました', 2500); else hideStatus();
+      return res;
     }, function (e) {
-      if (ng) ng((e.name === 'AbortError' ? '時間がかかりすぎています' : e.message || String(e)) + '。保存できていない場合があります。更新して確認してください。');
+      hideStatus();
+      throw new Error((e.name === 'AbortError' ? '時間がかかりすぎています' : e.message || String(e)) + '。保存できていない場合があります。更新して確認してください。');
     });
   }
 
-  // 保存した月を data.json にも書き出してもらう。失敗しても、GASが5分おきに確認して書き出す
-  let syncDates = [], syncing = false, syncTimer = 0;
-  function queueSync(ds) {
-    if (!syncDates.some(function (x) { return x.slice(0, 7) === ds.slice(0, 7); })) syncDates.push(ds);
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(runSync, 1500);
-  }
-  function runSync() {
-    if (syncing || !syncDates.length) return;
-    syncing = true;
-    const ds = syncDates.shift();
-    status('GitHubに保存中...');
-    post('sync', [ds]).then(function (res) {
-      if (!res.success) throw new Error(res.message);
-      const p = res.patch;
-      if (p) {
-        ['dashboard', 'analysis'].forEach(function (g) {
-          Object.keys(p[g]).forEach(function (k) {
-            if (!fresh[g][k] || fresh[g][k].at < p.generatedAt) fresh[g][k] = { at: p.generatedAt, data: p[g][k] };
-          });
-        });
-        showUpdated(p.generatedAt);
+  function write(name, args, ok, ng) {
+    const who = shiftWrites[name], ds = args[0];
+    save(name, args, who && seen[ds] ? seen[ds][who] : undefined).then(function (res) {
+      if (who) {
+        // 次の保存は、今の内容を見たうえでの保存として扱う
+        const a = ds.split('-').map(Number), month = data && data.dashboard[a[0] + '-' + a[1]];
+        const day = res.all && month && month.success && month.monthShifts.find(function (s) { return s.dateStr === ds; });
+        if (day) seen[ds] = snap(day);
+        else if (res.conflict && seen[ds]) seen[ds][who] = pick(res.now);
       }
-      status('GitHubに保存しました', 3000);
-      if (window.onSynced) window.onSynced();
-    }).catch(function () {
-      status('GitHubへの反映は数分後に行います', 5000);
-    }).then(function () { syncing = false; if (syncDates.length) runSync(); });
+      if (res.conflict && window.onShiftConflict) window.onShiftConflict();
+      if (ok) ok(res);
+      if (res.success && who && window.onSynced) window.onSynced();
+    }, function (e) { if (ng) ng(e.message); });
   }
+
+  // シート表示（sheet.js）から使う
+  window.siteData = function () { return data; };
+  window.siteLoad = function () { return load().then(function () { return data; }); };
+  window.siteLatest = function () { return (conn ? latest() : Promise.resolve()).then(function () { return data; }); };
+  window.siteSave = save;
 
   let statusTimer = 0;
   function status(text, hideAfter) {
@@ -273,6 +260,8 @@
     clearTimeout(statusTimer);
     if (hideAfter) statusTimer = setTimeout(function () { el.style.display = 'none'; }, hideAfter);
   }
+
+  function hideStatus() { const el = document.getElementById('syncStatus'); if (el) el.style.display = 'none'; }
 
   /* ---------- google.script.run の代わり ---------- */
   function runner(ok, ng) {
