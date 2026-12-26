@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>APKをダウンロード</title>
+<style>
+  body { margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center; background: #0a1014; color: #e8edf0; font: 15px/1.7 "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  main { width: min(340px, 100% - 40px); }
+  h1 { font-size: 1.25rem; margin: 0; }
+  p { margin: 8px 0 0; color: #aab5bd; }
+  #go { display: block; margin-top: 18px; padding: 13px; border-radius: 8px; background: #3b9ae1; color: #fff; font-weight: 700; text-align: center; text-decoration: none; }
+  #go[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>バイト管理 APK</h1>
+  <p id="ver"></p>
+  <p id="msg" role="status">準備しています...</p>
+  <a id="go" hidden>もう一度ダウンロード</a>
+  <p id="how" hidden>ダウンロードが終わったら、ファイルを開いて「更新」または「インストール」を押してください。</p>
+</main>
+<script>
+// APKには合言葉が入っているので、暗号化して置いてある。開く鍵は、設定の「APKをダウンロード」が # の後ろに付けて渡す
+// （# の後ろはサーバーに送られない）。新しいAPKは publish_apk.mjs で置く。
+(async function () {
+  const $ = id => document.getElementById(id);
+  const key = (location.hash.match(/^#k=([\w-]{43})$/) || [])[1];
+  history.replaceState(null, '', location.pathname); // 鍵をアドレス欄と履歴に残さない
+  try {
+    const info = await (await fetch('latest.json', { cache: 'no-store' })).json();
+    $('ver').textContent = 'ver ' + info.version + '（' + info.date + '）';
+    if (!key) throw new Error('アプリかサイトの「設定」にある「APKをダウンロード」から開いてください。');
+    const res = await fetch(info.file);
+    if (!res.ok) throw new Error('読み込めませんでした (' + res.status + ')。');
+    const box = new Uint8Array(await res.arrayBuffer());
+    const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='), c => c.charCodeAt(0));
+    const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    let apk;
+    try { apk = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.subarray(0, 12) }, k, box.subarray(12)); }
+    catch (e) { throw new Error('鍵が合いません。設定から開き直してください。'); }
+    const a = $('go');
+    a.href = URL.createObjectURL(new Blob([apk], { type: 'application/vnd.android.package-archive' }));
+    a.download = 'baito-' + info.version + '.apk';
+    a.hidden = $('how').hidden = false;
+    $('msg').textContent = 'ダウンロードを始めました。始まらないときは、下のボタンを押してください。';
+    a.click();
+  } catch (e) { $('msg').textContent = e.message; }
+})();
+</script>
+</body>
+</html>

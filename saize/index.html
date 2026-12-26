@@ -2199,7 +2199,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     <div class="sp-head"><div class="sp-title"><span class="big">設定</span></div></div>
     <div class="home-h">アプリ</div>
     <a class="set-row" href="#" onclick="openPatch(); return false;"><span>パッチノート <small style="opacity:.6">ver <span class="appver"></span></small></span><span class="ext-arrow">›</span></a>
-    <a id="apkDlBtn" class="set-row" href="#" target="_blank" rel="noopener noreferrer" onclick="if (!APK_URL) { alert('APKはまだ置かれていません'); return false; }"><span>APKをダウンロード <small style="opacity:.6">APK ver 2.3</small></span><span class="ext-arrow">↓</span></a>
+    <a id="apkDlBtn" class="set-row" href="#" target="_blank" rel="noopener noreferrer" onclick="if (this.getAttribute('href') === '#') { alert('先にパスワードでページを開いてください'); return false; }"><span>APKをダウンロード <small style="opacity:.6"><span id="apkVer"></span></small></span><span class="ext-arrow">↓</span></a>
     <a id="pwRow" class="set-row" href="#" onclick="setSitePassword(); return false;"><span>ウェブのパスワード <small style="opacity:.6">決める・変える</small></span><span class="ext-arrow">›</span></a>
     <a id="lockRow" class="set-row" href="#" onclick="lockSite(); return false;"><span>この端末でロックする</span><span class="ext-arrow">›</span></a>
     <div class="home-h">リンク</div>
@@ -2627,6 +2627,11 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
   // ===== パッチノート（変更のたびに先頭へ追加し、0.01ずつ上げる） =====
   const PATCH = [
+    { v: '2.13', d: '2026/12/27', items: [
+      'シート表示の見た目を、予定のカレンダーと同じ雰囲気に。勤務時間はゆうと（青）・ゆうま（オレンジ）の色で表示',
+      'シート表示の上のボタンで、カレンダー・リストに切り替えられるように',
+      '設定の「APKをダウンロード」から、最新のAPKをダウンロードできるように'
+    ] },
     { v: '2.12', d: '2026/12/27', items: [
       'スプレッドシートを使わず、GitHubのデータを本体に。保存は1回で終わるようになった',
       '予定のページに「シート表示」のボタンを追加。シートと同じ表を見て、セルを直接直せる',
@@ -2695,8 +2700,6 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     ] }
   ];
   const APP_VER = PATCH[0].v;
-  const APK_URL = '';
-  try { document.addEventListener('DOMContentLoaded', function () { const a = document.getElementById('apkDlBtn'); if (a && APK_URL) a.href = APK_URL; }); const a0 = document.getElementById('apkDlBtn'); if (a0 && APK_URL) a0.href = APK_URL; } catch (e) {}
   document.querySelectorAll('.appver').forEach(e => { e.textContent = APP_VER; });
   // ===== スマホの下タブ: 1アイコンを左右スワイプ／タップで切り替え =====
   (function () {
@@ -4545,8 +4548,12 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     function showConn() {
       document.getElementById('pwRow').style.display = canEdit() ? '' : 'none';
       document.getElementById('lockRow').style.display = isBaitoApp ? 'none' : '';
+      apkPage().then(function (url) { document.getElementById('apkDlBtn').href = url || '#'; });
     }
     showConn();
+    fetch('../saize-apk/latest.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (a) {
+      document.getElementById('apkVer').textContent = 'ver ' + a.version;
+    }).catch(function () {});
 
     // ほかのアプリから戻ったときに最新にする
     let hiddenAt = 0;

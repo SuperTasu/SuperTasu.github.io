@@ -354,6 +354,14 @@
     };
   };
 
+  // 暗号化して置いてあるAPKを開くページ。鍵は合言葉の入ったURLから作るので、つながっている端末でだけ開ける
+  window.apkPage = async function () {
+    if (!conn) return '';
+    const h = await subtle.importKey('raw', utf8(conn.url + '?key=' + conn.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const k = b64(await subtle.sign('HMAC', h, utf8('apk-file-v1'))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return new URL('../saize-apk/#k=' + k, location.href).href;
+  };
+
   window.lockSite = function () { store(PASS_NAME, null); store(URL_NAME, null); location.reload(); };
   window.isBaitoApp = isApp;
 
