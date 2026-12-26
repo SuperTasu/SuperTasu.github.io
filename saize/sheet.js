@@ -2,8 +2,9 @@
 // 計算はGASが済ませていて、cell.d に画面に出す文字が入っている。セルを直すと、GASが計算し直して保存する。
 (function () {
   // 色と文字は、予定のカレンダーと同じ
-  const CSS = '.sv{position:fixed;inset:0;z-index:9000;background:#0a1014;color:#e8edf0;color-scheme:dark;display:flex;flex-direction:column;font-size:13px;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}' +
-    'body:has(.sv) #syncStatus{top:auto!important;bottom:calc(60px + env(safe-area-inset-bottom,0px))}' +
+  // 下のタブ（.bottom-tab-bar, z-index 400）はこの上に出したままにするので、右下をその幅だけ空ける
+  const CSS = '.sv{position:fixed;inset:0;z-index:390;background:#0a1014;color:#e8edf0;color-scheme:dark;display:flex;flex-direction:column;font-size:13px;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}' +
+    'body:has(.sv) #syncStatus{top:auto!important;bottom:calc(72px + env(safe-area-inset-bottom,0px))}' +
     '.sv button,.sv select,.sv input{font:inherit;color:inherit}.sv button{cursor:pointer}' +
     '.sv-head{display:flex;align-items:center;gap:8px;padding:6px 10px;background:#0f171c;border-bottom:1px solid #2a3238}' +
     '.sv-mon{position:relative;font-size:1.25rem;font-weight:800;letter-spacing:.02em;color:#fff;white-space:nowrap}.sv-mon small{font-size:.7rem;color:#aab5bd;margin-left:4px}.sv-mon select{position:absolute;inset:0;width:100%;opacity:0;font-size:16px;cursor:pointer}.sv-mon:focus-within{outline:2px solid #3b9ae1;border-radius:4px}' +
@@ -20,7 +21,7 @@
     '.sv td.sat{color:#3b9ae1}.sv td.today span{background:#f2283c;color:#fff;font-weight:800;border-radius:999px;padding:3px 8px;margin-left:-4px}' +
     '.sv td.yuto,.sv td.yuma{padding:0 3px}.sv td.yuto span,.sv td.yuma span{display:block;border-radius:3px;padding:2px 4px;text-align:center;color:#fff;font-weight:700}.sv td.yuto span{background:#3d6fd0}.sv td.yuma span{background:#c9622f}' +
     '.sv td.on{box-shadow:inset 0 0 0 2px #3b9ae1}.sv th.on{background:#1d3444;color:#8ac4f5}' +
-    '.sv-tabs{display:flex;align-items:center;gap:4px;border-top:1px solid #2a3238;background:#0f171c;height:50px;padding:0 6px}.sv-tabs button{border:0;background:none;border-radius:999px;height:36px;padding:0 13px;color:#aab5bd;font-weight:700;white-space:nowrap}.sv-tabs .on{background:#173848;color:#5cc3f5}.sv-tabs .sv-plus{font-size:1.3rem;font-weight:400;color:#5cc3f5}' +
+    '.sv-tabs{display:flex;align-items:center;gap:4px;border-top:1px solid #2a3238;background:#0f171c;height:62px;padding:0 108px 0 6px}@media(min-width:900px){.sv-tabs{padding-right:330px}}.sv-tabs button{border:0;background:none;border-radius:999px;height:36px;padding:0 13px;color:#aab5bd;font-weight:700;white-space:nowrap}.sv-tabs .on{background:#173848;color:#5cc3f5}.sv-tabs .sv-plus{font-size:1.3rem;font-weight:400;color:#5cc3f5}' +
     '.sv-list{display:flex;overflow-x:auto;flex:1;scrollbar-width:none}' +
     '.sv-add{display:flex;gap:8px;align-items:center;padding:8px;border-top:1px solid #2a3238;background:#0f171c;flex-wrap:wrap}.sv-add[hidden]{display:none}.sv-add select,.sv-add button{height:36px;border:1px solid #2a3238;border-radius:6px;background:#121c22;padding:0 10px}.sv-add .sv-make{background:#3b9ae1;border-color:#3b9ae1;color:#fff;font-weight:700}';
   const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
@@ -91,12 +92,16 @@
     }).catch(function (e) { if (el) q('.sv-grid').textContent = e.message; });
   };
 
-  function close(view) {
+  // ほかのタブへ移るとき（switchTab）にも使う
+  window.closeSheetView = function (then) { if (el) close(null, then); else then(); };
+
+  function close(view, then) {
     leave(function () {
       el.remove(); el = null;
       document.body.style.overflow = '';
-      window.setScheduleView(view);
+      if (view) window.setScheduleView(view);
       if (window.onSheetClosed) window.onSheetClosed(changed);
+      if (then) then();
     });
   }
 

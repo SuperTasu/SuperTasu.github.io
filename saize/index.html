@@ -2627,6 +2627,9 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
   // ===== パッチノート（変更のたびに先頭へ追加し、0.01ずつ上げる） =====
   const PATCH = [
+    { v: '2.14', d: '2026/12/27', items: [
+      'シート表示のときも、下のタブ（ホーム・予定・アナリスト・設定）を表示'
+    ] },
     { v: '2.13', d: '2026/12/27', items: [
       'シート表示の見た目を、予定のカレンダーと同じ雰囲気に。勤務時間はゆうと（青）・ゆうま（オレンジ）の色で表示',
       'シート表示の上のボタンで、カレンダー・リストに切り替えられるように',
@@ -4524,6 +4527,9 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       if (on && !canEdit()) { closeEditModal(); connectGas(); return; }
       formOn(on);
     };
+    // シート表示の途中でタブを押したら、シートを閉じてから移る（打ちかけがあれば先に知らせる）
+    const toTab = switchTab;
+    switchTab = function (t) { closeSheetView(function () { toTab(t); }); };
     const run = aiRun;
     aiRun = function () { rememberShifts(currentShifts); return run(); };
 
