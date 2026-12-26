@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>バイト管理サイト</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="chart.umd.min.js"></script>
   <script src="bridge.js"></script>
   <style>
     :root {
@@ -2186,12 +2186,11 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     <div class="sp-head"><div class="sp-title"><span class="big">設定</span></div></div>
     <div class="home-h">アプリ</div>
     <a class="set-row" href="#" onclick="openPatch(); return false;"><span>パッチノート <small style="opacity:.6">ver <span class="appver"></span></small></span><span class="ext-arrow">›</span></a>
-    <a id="apkDlBtn" class="set-row" href="#" target="_blank" rel="noopener noreferrer" onclick="if (!APK_URL) { alert('APKはまだ置かれていません'); return false; }"><span>APKをダウンロード <small style="opacity:.6">APK ver 2.2</small></span><span class="ext-arrow">↓</span></a>
+    <a id="apkDlBtn" class="set-row" href="#" target="_blank" rel="noopener noreferrer" onclick="if (!APK_URL) { alert('APKはまだ置かれていません'); return false; }"><span>APKをダウンロード <small style="opacity:.6">APK ver 2.3</small></span><span class="ext-arrow">↓</span></a>
     <div class="home-h">リンク</div>
     <a class="set-row" href="https://szxme.saizeriya.co.jp/cloudlink/module.php/authway/loginuserpass.php?AuthState=_66a780f570fdde542feb6074d10b94139b4b8299b3%3Ahttps%3A%2F%2Fszxme.saizeriya.co.jp%2Fcloudlink%2Fsaml2%2Fidp%2FSSOService.php%3Fspentityid%3Dclportalout%26RelayState%3Dhttps%253A%252F%252Fszxme.saizeriya.co.jp%252Fportal-outside%252F%26cookieTime%3D1795999317" target="_blank" rel="noopener noreferrer"><span>つながるくん</span><span class="ext-arrow">↗</span></a>
     <a id="spreadsheetLinkBtn" class="set-row" hidden style="display:none" href="#" target="_blank" rel="noopener noreferrer"><span>ゆうと スプレッドシート</span><span class="ext-arrow">↗</span></a>
-    <a class="set-row" href="#" onclick="openGas(); return false;"><span>バイト管理サイト（編集できるGASのページ）</span><span class="ext-arrow">↗</span></a>
-    <a class="set-row" href="#" onclick="openGas(true); return false;"><span>GASのページのURLを変更</span><span class="ext-arrow">›</span></a>
+    <a id="connectRow" class="set-row" href="#" onclick="connectGas(); return false;"><span>編集できるようにする <small id="connectState" style="opacity:.6"></small></span><span class="ext-arrow">›</span></a>
     <div style="text-align:center;opacity:.5;font-size:12px;margin-top:28px;">バイト管理 ver <span class="appver"></span><br><span id="dataUpdated"></span></div>
   </div>
 </div>
@@ -2611,6 +2610,11 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
   // ===== パッチノート（変更のたびに先頭へ追加し、0.01ずつ上げる） =====
   const PATCH = [
+    { v: '2.11', d: '2026/12/26', items: [
+      'GitHubのページから、シフトの追加・変更・休みへの変更ができるように。保存するとスプレッドシートとGitHubの両方に入る',
+      'ほかの端末で先に変更されていたときは、上書きの前に知らせる',
+      '画面を開き直したときに、最新の内容を読み込む'
+    ] },
     { v: '2.10', d: '2026/12/25', items: [
       'AI用: updated / checked で更新・確認した日時を記録でき、最終更新・最終確認を画面に表示（set / off が成功すると自動で更新として記録）',
       '予定画面の右上に最終更新の日時を表示',
@@ -3893,7 +3897,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
 
   let selectedDate = '';
-  window.RO = true; // GitHub版は見る専用
+  document.body.classList.toggle('ro', window.RO); // 見る専用かどうかは bridge.js が決める
   try {
     google.script.url.getLocation(function (loc) {
       if (loc && loc.parameter && loc.parameter.ro === '1') { window.RO = true; document.body.classList.add('ro'); }
@@ -4472,9 +4476,52 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       .deleteShift(dateStr);
   }
 
-  // GitHub版: 追加・編集のボタンはGASのページを開く
-  openModal = function () { openGas(); };
-  openEditDirect = function () { openGas(); };
+  // ===== GitHub版だけの処理 =====
+  (function () {
+    // 編集を始めたときの内容を覚えておき、保存のときに同時編集を見つける
+    const gate = function (open) {
+      return function () {
+        const args = arguments;
+        if (window.RO) return;
+        if (!canEdit()) { connectGas(function () { open.apply(null, args); }); return; }
+        rememberShifts(currentShifts);
+        open.apply(null, args);
+      };
+    };
+    openModal = gate(openModal);
+    openEditDirect = gate(openEditDirect);
+    const view = openEditModal;
+    openEditModal = function (ds) { rememberShifts(currentShifts); view(ds); };
+    const formOn = setEditMode;
+    setEditMode = function (on) {
+      if (on && !canEdit()) { closeEditModal(); connectGas(); return; }
+      formOn(on);
+    };
+    const run = aiRun;
+    aiRun = function () { rememberShifts(currentShifts); return run(); };
+
+    const refresh = function () {
+      if (document.getElementById('pageShiftApp').style.display !== 'none' || document.getElementById('pageStart').style.display !== 'none') loadDashboard(false);
+    };
+    window.onShiftConflict = refresh;
+    window.onSynced = function () { loadAnalysisData(); };
+    window.onConnected = function () {
+      document.body.classList.toggle('ro', window.RO);
+      showConn(); refresh(); renderDayPanel(); loadChangeLog(true);
+    };
+    function showConn() {
+      document.getElementById('connectRow').style.display = window.BaitoApp ? 'none' : '';
+      document.getElementById('connectState').innerText = canEdit() ? '接続済み' : window.RO ? '見る専用' : '未接続';
+    }
+    showConn();
+
+    // ほかのアプリから戻ったときに最新にする
+    let hiddenAt = 0;
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (hiddenAt && Date.now() - hiddenAt > 15000) { refresh(); loadChangeLog(true); }
+    });
+  })();
 </script>
 </body>
 </html>
