@@ -2187,10 +2187,11 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     <div class="home-h">アプリ</div>
     <a class="set-row" href="#" onclick="openPatch(); return false;"><span>パッチノート <small style="opacity:.6">ver <span class="appver"></span></small></span><span class="ext-arrow">›</span></a>
     <a id="apkDlBtn" class="set-row" href="#" target="_blank" rel="noopener noreferrer" onclick="if (!APK_URL) { alert('APKはまだ置かれていません'); return false; }"><span>APKをダウンロード <small style="opacity:.6">APK ver 2.3</small></span><span class="ext-arrow">↓</span></a>
+    <a id="pwRow" class="set-row" href="#" onclick="setSitePassword(); return false;"><span>ウェブのパスワード <small style="opacity:.6">決める・変える</small></span><span class="ext-arrow">›</span></a>
+    <a id="lockRow" class="set-row" href="#" onclick="lockSite(); return false;"><span>この端末でロックする</span><span class="ext-arrow">›</span></a>
     <div class="home-h">リンク</div>
     <a class="set-row" href="https://szxme.saizeriya.co.jp/cloudlink/module.php/authway/loginuserpass.php?AuthState=_66a780f570fdde542feb6074d10b94139b4b8299b3%3Ahttps%3A%2F%2Fszxme.saizeriya.co.jp%2Fcloudlink%2Fsaml2%2Fidp%2FSSOService.php%3Fspentityid%3Dclportalout%26RelayState%3Dhttps%253A%252F%252Fszxme.saizeriya.co.jp%252Fportal-outside%252F%26cookieTime%3D1795999317" target="_blank" rel="noopener noreferrer"><span>つながるくん</span><span class="ext-arrow">↗</span></a>
     <a id="spreadsheetLinkBtn" class="set-row" hidden style="display:none" href="#" target="_blank" rel="noopener noreferrer"><span>ゆうと スプレッドシート</span><span class="ext-arrow">↗</span></a>
-    <a id="connectRow" class="set-row" href="#" onclick="connectGas(); return false;"><span>編集できるようにする <small id="connectState" style="opacity:.6"></small></span><span class="ext-arrow">›</span></a>
     <div style="text-align:center;opacity:.5;font-size:12px;margin-top:28px;">バイト管理 ver <span class="appver"></span><br><span id="dataUpdated"></span></div>
   </div>
 </div>
@@ -2612,6 +2613,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   const PATCH = [
     { v: '2.11', d: '2026/12/26', items: [
       'GitHubのページから、シフトの追加・変更・休みへの変更ができるように。保存するとスプレッドシートとGitHubの両方に入る',
+      'ブラウザで開くときはパスワードが必要に。アプリは入力なしで開ける。GitHubに置くデータは暗号化',
       'ほかの端末で先に変更されていたときは、上書きの前に知らせる',
       '画面を開き直したときに、最新の内容を読み込む'
     ] },
@@ -4510,8 +4512,8 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       showConn(); refresh(); renderDayPanel(); loadChangeLog(true);
     };
     function showConn() {
-      document.getElementById('connectRow').style.display = window.BaitoApp ? 'none' : '';
-      document.getElementById('connectState').innerText = canEdit() ? '接続済み' : window.RO ? '見る専用' : '未接続';
+      document.getElementById('pwRow').style.display = canEdit() ? '' : 'none';
+      document.getElementById('lockRow').style.display = isBaitoApp ? 'none' : '';
     }
     showConn();
 

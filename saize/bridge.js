@@ -2,11 +2,14 @@
 // google.script.run の代わりに、
 //   読むとき: GASが書き出した data.json を表示し、つながっている端末ではGASの最新の内容で上書きする
 //   保存するとき: GASに送ってスプレッドシートに保存し、そのあと data.json を書き出してもらう
-// GASのURLと合言葉は公開ファイルに書かない。アプリから受け取るか、この端末にだけ保存する。
+// data.json は暗号化してある。アプリは合言葉と引き換えにGASから鍵をもらい、ブラウザはパスワードで鍵を開く。
+// パスワードで開く中身には、保存に使うGASのURLも入っている。URL・合言葉・パスワードは公開ファイルに書かない。
 (function () {
   const REUSE_MS = 30000;
-  const TIMEOUT_MS = 60000;
-  const URL_NAME = 'gasUrl';
+  const TIMEOUT_MS = 120000;
+  const URL_NAME = 'gasUrl';     // 貼り付けたGASのURL
+  const PASS_NAME = 'siteSecret'; // パスワードで開いた中身 { k: 鍵, gas: GASのURL }
+  const PBKDF2_ITER = 600000;
 
   /* ---------- 接続先 ---------- */
   function parseUrl(s) {
@@ -18,16 +21,25 @@
     } catch (e) { return null; }
   }
 
-  function readConn() {
-    try { if (window.BaitoApp) return parseUrl(window.BaitoApp.gasUrl()); } catch (e) {}
-    try { return parseUrl(localStorage.getItem(URL_NAME)); } catch (e) { return null; }
+  function stored(name) {
+    try { return sessionStorage.getItem(name) || localStorage.getItem(name); } catch (e) { return null; }
+  }
+  function store(name, value, remember) {
+    try {
+      sessionStorage.removeItem(name); localStorage.removeItem(name);
+      if (value) (remember ? localStorage : sessionStorage).setItem(name, value);
+    } catch (e) {}
   }
 
-  let conn = readConn();
+  const isApp = !!window.BaitoApp;
+  let secret = null;
+  try { secret = isApp ? null : JSON.parse(stored(PASS_NAME) || 'null'); } catch (e) {}
+  let conn = isApp ? parseUrl(window.BaitoApp.gasUrl()) : secret ? parseUrl(secret.gas) : parseUrl(stored(URL_NAME));
+  let dataKey = secret && secret.k;
   window.RO = !!(conn && conn.ro);
 
   function post(fn, args, base) {
-    if (!conn) return Promise.resolve(none('保存するには、設定の「編集できるようにする」でGASのページのURLを入れてください。'));
+    if (!conn) return Promise.resolve(none('保存するには、パスワードでページを開いてください。'));
     const ac = new AbortController();
     const timer = setTimeout(function () { ac.abort(); }, TIMEOUT_MS);
     // Content-Type を付けると事前確認(OPTIONS)が必要になり、GASが受け取れない
@@ -37,6 +49,66 @@
       if (!r.ok) throw new Error('GASにつながりませんでした (' + r.status + ')');
       return r.json();
     }).finally(function () { clearTimeout(timer); });
+  }
+
+  /* ---------- 暗号（GithubExport.gs の ghSeal_ と同じ形） ---------- */
+  const subtle = window.crypto.subtle;
+  const utf8 = function (t) { return new TextEncoder().encode(t); };
+  const unb64 = function (t) { return Uint8Array.from(atob(t), function (c) { return c.charCodeAt(0); }); };
+  const b64 = function (buf) {
+    let t = '';
+    new Uint8Array(buf).forEach(function (x) { t += String.fromCharCode(x); });
+    return btoa(t);
+  };
+
+  async function subKey(key, name) {
+    const h = await subtle.importKey('raw', unb64(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return subtle.sign('HMAC', h, utf8(name));
+  }
+
+  // 鍵が違うときは null
+  async function openData(o, key) {
+    const iv = unb64(o.iv), ct = unb64(o.ct);
+    const both = new Uint8Array(iv.length + ct.length);
+    both.set(iv); both.set(ct, iv.length);
+    const mk = await subtle.importKey('raw', await subKey(key, 'mac'), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+    if (!await subtle.verify('HMAC', mk, unb64(o.mac), both)) return null;
+    const ek = await subtle.importKey('raw', await subKey(key, 'enc'), 'AES-CTR', false, ['decrypt']);
+    return JSON.parse(new TextDecoder().decode(await subtle.decrypt({ name: 'AES-CTR', counter: iv, length: 32 }, ek, ct)));
+  }
+
+  async function passKey(password, salt, iter) {
+    const base = await subtle.importKey('raw', utf8(password.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+    return subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: iter }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  async function unwrap(password, w) {
+    try {
+      const k = await passKey(password, unb64(w.salt), w.iter);
+      return JSON.parse(new TextDecoder().decode(await subtle.decrypt({ name: 'AES-GCM', iv: unb64(w.iv) }, k, unb64(w.ct))));
+    } catch (e) { return null; }
+  }
+
+  async function wrapFor(password, obj) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const k = await passKey(password, salt, PBKDF2_ITER);
+    return { salt: b64(salt), iter: PBKDF2_ITER, iv: b64(iv), ct: b64(await subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, utf8(JSON.stringify(obj)))) };
+  }
+
+  async function decode(o) {
+    if (o.v !== 2) return o; // 暗号化する前の形
+    let d = dataKey ? await openData(o, dataKey) : null;
+    if (!d && conn && !secret) {
+      const res = await post('getDataKey', []);
+      if (!res.success) throw new Error(res.message);
+      dataKey = res.key;
+      d = await openData(o, dataKey);
+      if (!d) throw new Error('データの鍵を更新しています。1分ほどたってから開き直してください。');
+    }
+    if (d) return d;
+    // パスワードが変わったときは、この端末に残っている分を消して聞き直す
+    if (secret) { store(PASS_NAME, null); secret = null; dataKey = null; conn = null; }
+    return askPassword(o);
   }
 
   /* ---------- 読み込み ---------- */
@@ -50,7 +122,7 @@
       if (r.status === 404) throw new Error('まだデータがありません。GASから書き出してください。');
       if (!r.ok) throw new Error('データを読み込めませんでした (' + r.status + ')');
       return r.json();
-    }).then(function (d) { showUpdated(d.generatedAt); return d; });
+    }).then(decode).then(function (d) { showUpdated(d.generatedAt); return d; });
     loading.catch(function () { loading = null; });
     return loading;
   }
@@ -193,7 +265,7 @@
       el = document.createElement('div');
       el.id = 'syncStatus';
       el.setAttribute('role', 'status');
-      el.style.cssText = 'position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:9999;background:#1d2a33;color:#e8edf0;border:1px solid #2a3238;border-radius:999px;padding:6px 14px;font-size:12px;pointer-events:none;';
+      el.style.cssText = 'position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:10001;background:#1d2a33;color:#e8edf0;border:1px solid #2a3238;border-radius:999px;padding:6px 14px;font-size:12px;pointer-events:none;';
       document.body.appendChild(el);
     }
     el.textContent = text;
@@ -217,11 +289,90 @@
   }
   window.google = { script: { run: runner(null, null), url: { getLocation: function () {} } } };
 
-  /* ---------- 編集できるようにする（ブラウザで開いたとき） ---------- */
+  /* ---------- パスワード ---------- */
+  function sheet(html) {
+    const el = document.createElement('div');
+    el.className = 'pw-sheet';
+    el.innerHTML = '<style>.pw-sheet{position:fixed;inset:0;z-index:10000;background:#0b1014;color:#e8edf0;display:flex;align-items:center;justify-content:center;padding:20px}' +
+      '.pw-sheet form{width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px;font-size:14px}.pw-sheet h2{font-size:20px;margin:0}.pw-sheet p{margin:0;line-height:1.7;opacity:.8}' +
+      '.pw-sheet input[type=password]{width:100%;box-sizing:border-box;font-size:16px;padding:12px;border-radius:8px;border:1px solid #2a3238;background:#121c22;color:#fff}' +
+      '.pw-sheet label{display:flex;gap:8px;align-items:center}.pw-sheet button{font-size:15px;font-weight:700;padding:12px;border-radius:8px;border:0;background:#38bdf8;color:#06121a;cursor:pointer}' +
+      '.pw-sheet button.sub{background:none;color:#8fb8cc;font-weight:400;font-size:13px;padding:6px}.pw-sheet .err{color:#f87171;min-height:1.4em}</style><form>' + html + '</form>';
+    document.body.appendChild(el);
+    return el;
+  }
+
+  let asking = null, lastLocked = null, lockEl = null;
+  function askPassword(o) {
+    lastLocked = o;
+    if (asking) return asking;
+    asking = new Promise(function (resolve) {
+      const has = !!o.wrap;
+      const el = lockEl = sheet('<h2>バイト管理</h2>' + (has
+        ? '<p>パスワードを入力してください。</p><input type="password" name="pw" autocomplete="current-password" aria-label="パスワード"><label><input type="checkbox" name="keep"> この端末では次から聞かない</label><button type="submit">開く</button>'
+        : '<p>パスワードがまだ決まっていません。アプリの「設定」にある「ウェブのパスワード」で決めてください。</p>') +
+        '<div class="err" role="alert"></div><button type="button" class="sub">合言葉の入ったGASのURLで開く</button>');
+      const f = el.querySelector('form'), err = el.querySelector('.err');
+      const done = function (d) { el.remove(); asking = null; lockEl = null; resolve(d); if (window.onConnected) window.onConnected(); };
+      if (has) f.pw.focus();
+      f.onsubmit = async function (ev) {
+        ev.preventDefault();
+        if (!has || !f.pw.value) return;
+        const btn = f.querySelector('button[type=submit]');
+        btn.disabled = true; err.textContent = '確認中...';
+        const sec = await unwrap(f.pw.value, lastLocked.wrap);
+        const d = sec && await openData(lastLocked, sec.k);
+        btn.disabled = false;
+        if (!d) { err.textContent = 'パスワードが違います。'; f.pw.select(); return; }
+        secret = sec; dataKey = sec.k; conn = parseUrl(sec.gas); window.RO = !!(conn && conn.ro);
+        store(PASS_NAME, JSON.stringify(sec), f.keep.checked);
+        done(d);
+      };
+      f.querySelector('.sub').onclick = function () {
+        connectGas(async function () {
+          try { done(await decode(lastLocked)); } catch (e) { err.textContent = e.message; }
+        });
+      };
+    });
+    return asking;
+  }
+
+  // アプリ（またはつながっているブラウザ）からパスワードを決める。パスワードはこの端末の外に送らない
+  window.setSitePassword = function () {
+    if (!conn || conn.ro) return;
+    const el = sheet('<h2>ウェブのパスワード</h2><p>ブラウザで開くときのパスワードです。知っている人は、予定や口座を見ることも、シフトを編集することもできます。</p>' +
+      '<input type="password" name="p1" autocomplete="new-password" placeholder="新しいパスワード（10文字以上）" aria-label="新しいパスワード"><input type="password" name="p2" autocomplete="new-password" placeholder="もう一度" aria-label="もう一度">' +
+      '<div class="err" role="alert"></div><button type="submit">決める</button><button type="button" class="sub">やめる</button>');
+    const f = el.querySelector('form'), err = el.querySelector('.err'), btn = f.querySelector('button[type=submit]');
+    f.querySelector('.sub').onclick = function () { el.remove(); };
+    f.p1.focus();
+    f.onsubmit = async function (ev) {
+      ev.preventDefault();
+      const p = f.p1.value;
+      if (p.length < 10) { err.textContent = '10文字以上にしてください。'; return; }
+      if (/^\d+$/.test(p) || /^(.)\1*$/.test(p)) { err.textContent = '数字だけ、同じ文字だけのパスワードは破られやすいので使えません。'; return; }
+      if (p !== f.p2.value) { err.textContent = '2つのパスワードが違います。'; return; }
+      btn.disabled = true; err.textContent = '保存中...（1分ほどかかることがあります）';
+      try {
+        const sec = { k: b64(crypto.getRandomValues(new Uint8Array(32))), gas: conn.url + '?key=' + encodeURIComponent(conn.key) };
+        const res = await post('setPassword', [sec.k, await wrapFor(p, sec)]);
+        if (!res.success) throw new Error(res.message);
+        dataKey = sec.k;
+        if (secret) { const keep = !!localStorage.getItem(PASS_NAME); secret = sec; store(PASS_NAME, JSON.stringify(sec), keep); }
+        el.remove();
+        status('パスワードを決めました。ブラウザでは1〜2分後から使えます', 6000);
+      } catch (e) { btn.disabled = false; err.textContent = '保存できませんでした: ' + (e.name === 'AbortError' ? '時間がかかりすぎています' : e.message); }
+    };
+  };
+
+  window.lockSite = function () { store(PASS_NAME, null); store(URL_NAME, null); location.reload(); };
+  window.isBaitoApp = isApp;
+
+  /* ---------- GASのURLでつなぐ（パスワードを使わないとき） ---------- */
   window.canEdit = function () { return !!conn && !conn.ro; };
 
   window.connectGas = function (then) {
-    if (window.BaitoApp) { window.alert('アプリでは、はじめからつながっています。'); return; }
+    if (isApp) return;
     const s = window.prompt('合言葉の入ったGASのページのURLを貼り付けてください（この端末にだけ保存します）', '');
     if (!s) return;
     const c = parseUrl(s);
@@ -231,10 +382,10 @@
     status('確認中...');
     post('ping', []).then(function (res) {
       if (!res.success) throw new Error(res.message);
-      try { localStorage.setItem(URL_NAME, c.url + '?key=' + encodeURIComponent(c.key) + (c.ro ? '&ro=1' : '')); } catch (e) {}
+      store(URL_NAME, c.url + '?key=' + encodeURIComponent(c.key) + (c.ro ? '&ro=1' : ''), true);
       window.RO = c.ro;
       status(c.ro ? 'つながりました（見る専用のURLです）' : '編集できるようになりました', 3000);
-      if (then && !c.ro) then(); // onConnected は予定を読み込み直して一度空にするので、先に編集画面を開く
+      if (then) then(); // onConnected は予定を読み込み直して一度空にするので、先に編集画面を開く
       if (window.onConnected) window.onConnected();
     }).catch(function (e) {
       conn = old;
