@@ -1799,14 +1799,34 @@
     .a-chip span, .nx-c span { font-size: 1.05rem !important; font-weight: 800; opacity: 1 !important; }
   </style>
   <style>
-    /* シート表示のボタンが増えた分、せまい画面で右のボタンが切れないようにする */
+    /* スマホ: 下のタブを4つとも並べ、その上に給料欄を置く */
+    @media (max-width: 899px) {
+      .bottom-tab-bar { left: 0 !important; right: 0 !important; bottom: 0 !important; width: auto !important; height: calc(50px + env(safe-area-inset-bottom, 0px)) !important; z-index: 160 !important; padding: 0 0 env(safe-area-inset-bottom, 0px) !important; display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 0; border-top: 1px solid #2a3238; border-radius: 0; box-shadow: none; }
+      body.app .bottom-tab-bar { padding-left: 36px !important; } /* アプリは左下に通知のボタンを重ねて出す */
+      .bottom-tab-bar::before, .bottom-tab-bar::after { display: none; }
+      .bottom-tab-bar .bottom-tab-btn { display: flex !important; flex-direction: column; gap: 1px; border-radius: 0; }
+      .bottom-tab-bar .bottom-tab-btn::after { content: attr(aria-label); font-size: 10px; line-height: 1.2; white-space: nowrap; }
+      .salary-dock { bottom: calc(54px + env(safe-area-inset-bottom, 0px)) !important; padding-right: 8px !important; }
+      #pageShiftApp { height: calc(100dvh - var(--dock-h) - 62px - env(safe-area-inset-bottom, 0px)) !important; }
+    }
+    @media (max-width: 400px) {
+      .salary-dock { gap: 5px !important; }
+      .salary-dock .dock-label { white-space: normal; width: 3.3em; line-height: 1.25; flex-shrink: 0; }
+      .salary-dock .dock-sub { white-space: normal; min-width: 0; line-height: 1.25; }
+    }
+    /* せまい画面: 1段目に月と更新・追加、2段目に切り替えボタンと最終更新 */
     @media (max-width: 600px) {
-      #pageShiftApp .view-sw button { width: 24px; }
-      #pageShiftApp .sp-title { gap: 4px; }
+      #pageShiftApp .sp-head { flex-wrap: wrap; justify-content: flex-start; gap: 2px 6px; padding: 4px 8px !important; }
+      #pageShiftApp .sp-title { display: contents; }
       #pageShiftApp #monthDisplay { font-size: 1.1rem !important; }
-      #pageShiftApp .sp-actions { gap: 0; }
-      #pageShiftApp .sp-add { width: 36px; margin-left: 0; }
-      #pageShiftApp .sp-refresh { width: 30px; }
+      #pageShiftApp .sp-actions, #pageShiftApp .sw-col { display: contents; }
+      #pageShiftApp .sp-refresh { margin-left: auto; }
+      #pageShiftApp .sp-add { width: 40px; margin-left: 0; }
+      #pageShiftApp .sp-head::after { content: ''; order: 1; flex: 0 0 100%; }
+      #pageShiftApp .mode-sw { order: 2; }
+      #pageShiftApp .last-upd { order: 3; margin: 0 auto; }
+      #pageShiftApp .view-sw { order: 4; }
+      #pageShiftApp .mode-sw button, #pageShiftApp .view-sw button { width: 40px; height: 26px; }
     }
   </style>
 </head>
@@ -2627,6 +2647,10 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
   // ===== パッチノート（変更のたびに先頭へ追加し、0.01ずつ上げる） =====
   const PATCH = [
+    { v: '2.15', d: '2026/12/29', items: [
+      'スマホ: 下のタブ（ホーム・予定・アナリスト・設定）を4つとも並べて表示。給料欄と重ならないように',
+      'スマホ: 予定の上のボタンが右端で切れないように並べ直し'
+    ] },
     { v: '2.14', d: '2026/12/27', items: [
       'シート表示のときも、下のタブ（ホーム・予定・アナリスト・設定）を表示'
     ] },
@@ -2708,7 +2732,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   (function () {
     const order = ['home', 'schedule', 'analyst', 'settings'];
     const ids = { home: 'tabHome', schedule: 'tabSchedule', analyst: 'tabAnalyst', settings: 'tabSettings' };
-    const isPhone = () => window.matchMedia('(max-width: 899px)').matches;
+    const isPhone = () => false; // スマホでもタブを4つ並べるので、1アイコン用のスワイプ・長押しは使わない
     function step(d) {
       let i = order.findIndex(k => document.getElementById(ids[k]).classList.contains('active'));
       if (i < 0) i = 0;
@@ -4557,6 +4581,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       apkPage().then(function (url) { document.getElementById('apkDlBtn').href = url || '#'; });
     }
     showConn();
+    document.body.classList.toggle('app', isBaitoApp);
     fetch('../saize-apk/latest.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (a) {
       document.getElementById('apkVer').textContent = 'ver ' + a.version;
     }).catch(function () {});
