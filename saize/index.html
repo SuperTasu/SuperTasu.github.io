@@ -7,6 +7,7 @@
   <script src="chart.umd.min.js"></script>
   <script src="bridge.js"></script>
   <script src="sheet.js"></script>
+  <script src="notice.js"></script>
   <style>
     :root {
       --bg: #090d16;
@@ -1799,6 +1800,22 @@
     .a-chip span, .nx-c span { font-size: 1.05rem !important; font-weight: 800; opacity: 1 !important; }
   </style>
   <style>
+    /* お知らせ */
+    .nt-bell { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+    .nt-bell i { position: absolute; top: -1px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #f2283c; color: #fff; font: 800 10px/16px sans-serif; text-align: center; }
+    .nt-bell i[hidden] { display: none; }
+    .nt-row { padding: 9px 10px; border: 1px solid #2a3238; border-radius: 8px; background: #0f171c; font-size: 0.85rem; color: #e8edf0; }
+    .nt-row.new { border-color: #3b9ae1; }
+    .nt-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .nt-top b { font-size: 0.95rem; }
+    .nt-who { padding: 1px 8px; border-radius: 4px; color: #fff; font-size: 0.74rem; font-weight: 700; }
+    .nt-who.yuto { background: #3d6fd0; } .nt-who.yuma { background: #c9622f; }
+    .nt-at { margin-left: auto; color: #aab5bd; font-size: 0.74rem; white-space: nowrap; }
+    .nt-line { margin-top: 4px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+    .nt-by { margin-top: 2px; color: #aab5bd; font-size: 0.74rem; }
+    .nt-day { margin: 14px 2px 6px; color: #aab5bd; font-size: 0.8rem; font-weight: 700; }
+    #noticeList .nt-row { margin-bottom: 6px; }
+    .nt-all { align-self: flex-start; background: none; border: 0; color: #8ac4f5; font-size: 0.85rem; font-weight: 700; padding: 8px 4px; cursor: pointer; }
     /* スマホ: 下のタブを4つとも並べ、その上に給料欄を置く */
     @media (max-width: 899px) {
       .bottom-tab-bar { left: 0 !important; right: 0 !important; bottom: 0 !important; width: auto !important; height: calc(50px + env(safe-area-inset-bottom, 0px)) !important; z-index: 160 !important; padding: 0 0 env(safe-area-inset-bottom, 0px) !important; display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 0; border-top: 1px solid #2a3238; border-radius: 0; box-shadow: none; }
@@ -1820,13 +1837,18 @@
       #pageShiftApp .sp-title { display: contents; }
       #pageShiftApp #monthDisplay { font-size: 1.1rem !important; }
       #pageShiftApp .sp-actions, #pageShiftApp .sw-col { display: contents; }
-      #pageShiftApp .sp-refresh { margin-left: auto; }
+      #pageShiftApp .nt-bell { margin-left: auto; }
       #pageShiftApp .sp-add { width: 40px; margin-left: 0; }
       #pageShiftApp .sp-head::after { content: ''; order: 1; flex: 0 0 100%; }
       #pageShiftApp .mode-sw { order: 2; }
       #pageShiftApp .last-upd { order: 3; margin: 0 auto; }
       #pageShiftApp .view-sw { order: 4; }
       #pageShiftApp .mode-sw button, #pageShiftApp .view-sw button { width: 40px; height: 26px; }
+    }
+    @media (max-width: 350px) {
+      #pageShiftApp #monthDisplay, #pageShiftApp .sp-year { font-size: 0.95rem !important; }
+      #pageShiftApp .sp-icon { width: 26px; }
+      #pageShiftApp .sp-head { column-gap: 3px; }
     }
   </style>
 </head>
@@ -2107,6 +2129,7 @@
         </div>
         <div class="sp-actions">
           <span id="lastUpd" class="last-upd"></span>
+          <button type="button" class="sp-icon nt-bell" aria-label="お知らせ" onclick="openNotices()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 8h-17C3.5 16 6 15 6 9z"/><path d="M10 21h4"/></svg><i hidden></i></button>
           <button type="button" class="sp-icon sp-refresh" aria-label="更新" onclick="loadDashboard(true, true)">&#8635;</button>
           <button type="button" class="sp-add" aria-label="シフト追加" onclick="openModal()">+</button>
         </div>
@@ -2189,7 +2212,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
 
 <div id="pageStart" class="plain-page" style="display:block;">
   <div class="sp-panel plain">
-    <div class="sp-head"><div class="sp-title"><span class="big" id="homeDate">ホーム</span></div></div>
+    <div class="sp-head"><div class="sp-title"><span class="big" id="homeDate">ホーム</span></div><div class="sp-actions"><button type="button" class="sp-icon nt-bell" aria-label="お知らせ" onclick="openNotices()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 8h-17C3.5 16 6 15 6 9z"/><path d="M10 21h4"/></svg><i hidden></i></button></div></div>
 
     <div class="home-h">Today's Schedule</div>
     <div id="homeToday" class="home-box"></div>
@@ -2211,6 +2234,9 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
           <div class="sp-m-sub" id="broSub">&nbsp;</div>
         </div>
       </div>
+
+    <div class="home-h">お知らせ</div>
+    <div id="homeNotice" class="home-box"><div class="home-empty">読み込み中...</div></div>
   </div>
 </div>
 
@@ -2322,6 +2348,14 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     </div>
 
     <div id="loading" style="color:var(--accent); text-align:center; margin-top:6px; font-size:0.8rem;"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="noticeOverlay" style="display:none;" role="dialog" aria-label="お知らせ" onclick="if (event.target === this) closeNotices()">
+  <div class="modal-content">
+    <div class="dlg-head"><div><div class="dlg-date">お知らせ</div><div class="dlg-sub">シフトの追加・変更・削除</div></div>
+      <button type="button" class="dlg-x" aria-label="閉じる" onclick="closeNotices()">&times;</button></div>
+    <div id="noticeList"></div>
   </div>
 </div>
 
@@ -2647,6 +2681,10 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
   // ===== パッチノート（変更のたびに先頭へ追加し、0.01ずつ上げる） =====
   const PATCH = [
+    { v: '2.16', d: '2026/12/29', items: [
+      'お知らせを追加。シフトの追加・変更・削除を、だれの・いつの・何時から何時になったかまで一覧で見られる',
+      'ホームに最新の3件を表示。ホームと予定の右上のベルを押すと全部見られ、まだ見ていない件数も出る'
+    ] },
     { v: '2.15', d: '2026/12/29', items: [
       'スマホ: 下のタブ（ホーム・予定・アナリスト・設定）を4つとも並べて表示。給料欄と重ならないように',
       'スマホ: 予定の上のボタンが右端で切れないように並べ直し'
@@ -4563,6 +4601,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     window.onShiftConflict = refresh;
     window.onSynced = function () { loadAnalysisData(); };
     window.onData = function (d) {
+      setNotices(d.changeLog && d.changeLog.log);
       const url = d.book && d.book.links && d.book.links.yuma, link = document.getElementById('yumaSheetLink');
       if (url && link) { link.href = url; link.hidden = false; link.style.display = ''; }
       if (d.years.join() !== AVAILABLE_YEARS.join()) { AVAILABLE_YEARS = d.years.slice(); setupYearDropdowns(); }
