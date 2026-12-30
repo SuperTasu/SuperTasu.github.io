@@ -1816,15 +1816,23 @@
     .nt-day { margin: 14px 2px 6px; color: #aab5bd; font-size: 0.8rem; font-weight: 700; }
     #noticeList .nt-row { margin-bottom: 6px; }
     .nt-all { align-self: flex-start; background: none; border: 0; color: #8ac4f5; font-size: 0.85rem; font-weight: 700; padding: 8px 4px; cursor: pointer; }
-    /* スマホ: 下のタブを4つとも並べ、その上に給料欄を置く */
+    /* 下のタブ: 画面から少し浮いた丸いバー。アイコンだけを並べ、選択中は薄い楕円と塗りつぶしのアイコンで示す */
+    .bottom-tab-bar { background: rgba(24, 28, 33, 0.82); border: 0; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); }
+    .bottom-tab-bar .bottom-tab-btn, .bottom-tab-bar .bottom-tab-btn.active { color: #f2f4f5 !important; border-radius: 999px; }
+    .bottom-tab-bar .bottom-tab-btn.active { background: rgba(255, 255, 255, 0.11) !important; }
+    .bottom-tab-bar .bottom-tab-btn.active svg { fill: currentColor; }
+    .bottom-tab-bar .bottom-tab-btn.active .cut { stroke: #2b3035; }
+    .bottom-tab-bar .bottom-tab-btn.active circle.cut { fill: #2b3035; }
+    #tabAnalyst.active svg { stroke-width: 3.4; }
     @media (max-width: 899px) {
-      .bottom-tab-bar { left: 0 !important; right: 0 !important; bottom: 0 !important; width: auto !important; height: calc(50px + env(safe-area-inset-bottom, 0px)) !important; z-index: 160 !important; padding: 0 0 env(safe-area-inset-bottom, 0px) !important; display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 0; border-top: 1px solid #2a3238; border-radius: 0; box-shadow: none; }
-      body.app .bottom-tab-bar { padding-left: 36px !important; } /* アプリは左下に通知のボタンを重ねて出す */
+      .bottom-tab-bar { left: 16px !important; right: 16px !important; bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important; width: auto !important; max-width: 460px; margin: 0 auto; height: 52px !important; z-index: 160 !important; padding: 5px !important; display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      body.app .bottom-tab-bar { left: 40px !important; right: 40px !important; } /* アプリは左下に通知のボタンを重ねて出す */
       .bottom-tab-bar::before, .bottom-tab-bar::after { display: none; }
-      .bottom-tab-bar .bottom-tab-btn { display: flex !important; flex-direction: column; gap: 1px; border-radius: 0; }
-      .bottom-tab-bar .bottom-tab-btn::after { content: attr(aria-label); font-size: 10px; line-height: 1.2; white-space: nowrap; }
-      .salary-dock { bottom: calc(54px + env(safe-area-inset-bottom, 0px)) !important; padding-right: 8px !important; }
-      #pageShiftApp { height: calc(100dvh - var(--dock-h) - 62px - env(safe-area-inset-bottom, 0px)) !important; }
+      .bottom-tab-bar .bottom-tab-btn { display: flex !important; }
+      .bottom-tab-bar svg { width: 26px; height: 26px; }
+      .salary-dock { bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important; padding-right: 8px !important; }
+      #pageShiftApp { height: calc(100dvh - var(--dock-h) - 74px - env(safe-area-inset-bottom, 0px)) !important; }
+      #pageStart, #pageHome, #pageSettings { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; }
     }
     @media (max-width: 400px) {
       .salary-dock { gap: 5px !important; }
@@ -2278,13 +2286,13 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>
   </button>
   <button type="button" id="tabSchedule" class="bottom-tab-btn" aria-label="予定" onclick="switchTab('schedule')">
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4"/><path class="cut" d="M3 10h18"/></svg>
   </button>
   <button type="button" id="tabAnalyst" class="bottom-tab-btn" aria-label="アナリスト" onclick="switchTab('analyst')">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>
   </button>
   <button type="button" id="tabSettings" class="bottom-tab-btn" aria-label="設定" onclick="switchTab('settings')">
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/><circle class="cut" cx="12" cy="12" r="3"/></svg>
   </button>
 </nav>
 
@@ -2681,6 +2689,9 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
   // ===== パッチノート（変更のたびに先頭へ追加し、0.01ずつ上げる） =====
   const PATCH = [
+    { v: '2.18', d: '2026/12/30', items: [
+      '下のタブを、画面から少し浮いた丸いバーに変更。アイコンだけを並べ、選んでいるタブは塗りつぶしのアイコンで表示'
+    ] },
     { v: '2.17', d: '2026/12/29', items: [
       'アプリ（APK 2.4）: 今日の予定と次の予定を出すウィジェットを追加',
       'アプリ（APK 2.4）: カレンダーのウィジェットの大きさを自由に変えられるように。縦長・横長にしても余白ができず、小さくすると時刻の代わりに色の線で表示'
