@@ -17,7 +17,8 @@
     '.sv-at{min-width:38px;text-align:center;font-weight:800;color:#8ac4f5}.sv-bar input{flex:1;min-width:0;height:36px;font-size:16px;border:1px solid #2a3238;border-radius:6px;padding:0 8px;background:#121c22;color:#fff}.sv-bar input:focus{outline:2px solid #3b9ae1;outline-offset:-1px}' +
     '.sv-bar input[readonly]{background:#0f171c;color:#aab5bd}.sv-bar .sv-ok{height:36px;border:0;border-radius:6px;background:#3b9ae1;color:#fff;font-weight:700;padding:0 14px;white-space:nowrap}.sv-bar button:disabled{opacity:.4;cursor:default}.sv-bar select{height:36px;border:1px solid #2a3238;border-radius:6px;background:#121c22}' +
     '.sv-msg{padding:6px 10px;background:#3a1a1d;color:#fca5a5;font-size:13px}.sv-msg:empty{display:none}' +
-    '.sv-grid{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}' +
+    '.sv-gw{flex:1;min-height:0;position:relative;display:flex}.sv-jump{position:absolute;right:12px;bottom:12px;z-index:3;border:0;border-radius:999px;height:36px;padding:0 14px;color:#fff;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.5);background:#c9622f}.sv-jump.up{background:#3d6fd0}.sv-jump[hidden]{display:none}' +
+    '.sv-grid{flex:1;min-width:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}' +
     '.sv table{border-collapse:separate;border-spacing:0}.sv th,.sv td{border-right:1px solid #2a3238;border-bottom:1px solid #2a3238;height:30px;padding:0 5px;white-space:nowrap}' +
     '.sv th{background:#0f171c;color:#7d8890;font-weight:700;font-size:11px;text-align:center;position:sticky;z-index:1}.sv thead th{top:0;height:24px}.sv tbody th{left:0;min-width:34px}.sv thead th:first-child{left:0;z-index:2}' +
     '.sv td{min-width:76px;cursor:cell;background:#0a1014;font-variant-numeric:tabular-nums}.sv td.n{text-align:right}.sv td.z{color:#5d6870}.sv td.h{background:#121c22;color:#aab5bd;font-weight:700;font-size:12px}' +
@@ -53,7 +54,7 @@
       '<span class="sv-acts"><span class="sv-upd"></span><button type="button" class="sp-icon sp-refresh sv-reload" aria-label="更新">&#8635;</button><button type="button" class="sv-new" aria-label="シフト追加">+</button></span></div>' +
       '<form class="sv-bar"><span class="sv-at">A1</span>' +
       '<input class="sv-in" autocomplete="off" autocapitalize="off" aria-label="セルの内容"><select class="sv-color" aria-label="文字の色" hidden><option value="">黒</option><option value="#0000ff">青（収入）</option><option value="#ff0000">赤（支出）</option></select><button type="submit" class="sv-ok" disabled>保存</button></form>' +
-      '<div class="sv-msg" role="alert"></div><div class="sv-grid"></div>' +
+      '<div class="sv-msg" role="alert"></div><div class="sv-gw"><div class="sv-grid"></div><button type="button" class="sv-jump" hidden></button></div>' +
       '<div class="sv-add" hidden><select class="sv-ay" aria-label="追加する年"></select><select class="sv-am" aria-label="追加する月"></select><button type="button" class="sv-make">この月を追加</button><button type="button" class="sv-noadd">やめる</button></div>' +
       '<div class="sv-tabs"><button type="button" class="sv-plus" aria-label="月を追加">＋</button><div class="sv-list"></div></div>';
     document.body.appendChild(el);
@@ -101,6 +102,14 @@
     q('.sv-color').onchange = mark;
     q('.sv-bar').onsubmit = function (e) { e.preventDefault(); saveCell(true); };
     q('.sv-in').onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); select(at); } };
+    // ゆうまの表（2つ目の「日付」の行）へ飛ぶ。そこより下にいるときは、ゆうとの表へ戻る
+    q('.sv-jump').onclick = function () {
+      const g = q('.sv-grid'), r = yumaRow(), th = r && q('th[data-r="' + r + '"]');
+      if (!th) return;
+      const top = this.classList.contains('up') ? 0 : th.offsetTop - q('thead').offsetHeight;
+      g.scrollTo({ top: top, behavior: 'smooth' });
+    };
+    q('.sv-grid').onscroll = jumpLabel;
     q('.sv-grid').onclick = function (e) { const td = e.target.closest('td'); if (td) leave(function () { select(td.dataset.a); if (canType() && matchMedia('(pointer:fine)').matches) q('.sv-in').select(); }); };
     q('.sv-year').onchange = function () { const y = Number(this.value); this.value = String(year); leave(function () { year = y; name = (sheets()[0] || {}).n || ''; at = 'A1'; draw(); }); };
     q('.sv-list').onclick = function (e) { const b = e.target.closest('button'); if (b) leave(function () { name = b.dataset.n; at = 'A1'; draw(); }); };
@@ -191,6 +200,24 @@
     g.dataset.key = year + name;
     g.scrollTop = same ? top : 0; g.scrollLeft = same ? left : 0;
     select(at);
+    jumpLabel();
+  }
+
+  // 月のシートで、ゆうまの表の見出し（2つ目の「日付」）がある行
+  function yumaRow() {
+    const s = sheet();
+    if (!s || !/^\d+月$/.test(s.n)) return 0;
+    const rows = Object.keys(s.c).filter(function (a) { return /^A\d+$/.test(a) && ((s.c[a] || {}).d || '').trim() === '日付'; }).map(function (a) { return pos(a).r; }).sort(function (x, y) { return x - y; });
+    return rows.length > 1 ? rows[1] : 0;
+  }
+  function jumpLabel() {
+    if (!el) return;
+    const b = q('.sv-jump'), r = yumaRow(), th = r && q('th[data-r="' + r + '"]');
+    b.hidden = !th;
+    if (!th) return;
+    const below = q('.sv-grid').scrollTop + q('thead').offsetHeight + 4 >= th.offsetTop;
+    b.classList.toggle('up', below);
+    b.textContent = below ? '↑ ゆうとの表へ' : '↓ ゆうまの表へ';
   }
 
   // 暗い背景で読めるように、シートの文字色を置き換える
