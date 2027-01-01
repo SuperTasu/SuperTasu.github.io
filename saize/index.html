@@ -1927,6 +1927,17 @@
     .hm-fold > summary small { font-size: 0.72rem; font-weight: 600; color: #aab5bd; }
     .hm-fold #homeWeek { padding: 0 6px 8px; }
   </style>
+  <style>
+    /* ===== v2.25 ホームの時計・横の余白 ===== */
+    #pageStart .sp-title { display: flex; align-items: center; gap: 10px; }
+    .hm-clock { display: inline-flex; align-items: center; gap: 6px; color: #e8edf0; }
+    .hm-clock svg { display: block; }
+    .hm-clock b { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+    @media (max-width: 899px) {
+      /* 横幅はほぼいっぱい。左右に少しだけ余白 */
+      body, body.dock-on { padding-left: 8px !important; padding-right: 8px !important; }
+    }
+  </style>
 </head>
 <body>
 
@@ -2290,7 +2301,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
 
 <div id="pageStart" class="plain-page" style="display:block;">
   <div class="sp-panel plain">
-    <div class="sp-head"><div class="sp-title"><span class="big" id="homeDate">ホーム</span></div><div class="sp-actions"><button type="button" class="sp-icon nt-bell" aria-label="お知らせ" onclick="openNotices()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 8h-17C3.5 16 6 15 6 9z"/><path d="M10 21h4"/></svg><i hidden></i></button></div></div>
+    <div class="sp-head"><div class="sp-title"><span class="big" id="homeDate">ホーム</span><span class="hm-clock" aria-label="今の時刻"><svg viewBox="0 0 40 40" width="30" height="30" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="20" y1="4.5" x2="20" y2="7.5"/><line x1="35.5" y1="20" x2="32.5" y2="20"/><line x1="20" y1="35.5" x2="20" y2="32.5"/><line x1="4.5" y1="20" x2="7.5" y2="20"/></g><line id="hmHour" x1="20" y1="20" x2="20" y2="11" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><line id="hmMin" x1="20" y1="20" x2="20" y2="7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line id="hmSec" x1="20" y1="22" x2="20" y2="6" stroke="#f2283c" stroke-width="1" stroke-linecap="round"/><circle cx="20" cy="20" r="1.6" fill="#f2283c"/></svg><b id="hmDigital">--:--</b></span></div><div class="sp-actions"><button type="button" class="sp-icon nt-bell" aria-label="お知らせ" onclick="openNotices()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 8h-17C3.5 16 6 15 6 9z"/><path d="M10 21h4"/></svg><i hidden></i></button></div></div>
 
     <div class="home-h">Today's Schedule</div>
     <div id="homeToday" class="home-box"></div>
@@ -2320,8 +2331,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       <div id="homeWeek" class="home-box"></div>
     </details>
 
-    <div class="home-h">お知らせ</div>
-    <div id="homeNotice" class="home-box"><div class="home-empty">読み込み中...</div></div>
+    <div id="homeNotice" class="home-box" hidden style="display:none"><div class="home-empty">読み込み中...</div></div>
   </div>
 </div>
 
@@ -2767,6 +2777,11 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
   // ===== パッチノート（変更のたびに先頭へ追加し、0.01ずつ上げる） =====
   const PATCH = [
+    { v: '2.25', d: '2027/1/1', items: [
+      'ホーム: 今日の日付の横に、時計（針）とデジタルで今の時刻を表示',
+      'ホーム: 下の「お知らせ」一覧をなくした（右上のベルで見られる）',
+      'スマホ: 横幅はほぼいっぱいのまま、左右に少しだけ余白をあけた'
+    ] },
     { v: '2.24', d: '2027/1/1', items: [
       'ホームを整理: 見出しの大きさと区切り線をそろえて、余白を少なく',
       'ホーム: Today\'s Schedule の中の日付（上の日付と同じ）を出さないようにして、今日のバイトだけを表示',
@@ -4818,6 +4833,19 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       if (document.hidden) { hiddenAt = Date.now(); return; }
       if (hiddenAt && Date.now() - hiddenAt > 15000) { refresh(); loadChangeLog(true); }
     });
+  })();
+
+  // ===== ホームの時計（アナログとデジタル） =====
+  (function () {
+    const rot = (id, deg) => { const e = document.getElementById(id); if (e) e.setAttribute('transform', 'rotate(' + deg + ' 20 20)'); };
+    const tick = () => {
+      const n = new Date(), h = n.getHours(), m = n.getMinutes(), sec = n.getSeconds();
+      rot('hmHour', (h % 12) * 30 + m * 0.5); rot('hmMin', m * 6 + sec * 0.1); rot('hmSec', sec * 6);
+      const d = document.getElementById('hmDigital');
+      if (d) d.textContent = h + ':' + String(m).padStart(2, '0');
+    };
+    tick();
+    setInterval(tick, 1000);
   })();
 </script>
 </body>
