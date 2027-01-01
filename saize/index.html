@@ -1898,6 +1898,35 @@
       document.addEventListener('DOMContentLoaded', function () { var s = document.getElementById('fontSizeSel'); if (s) s.value = String(v); });
     })();
   </script>
+  <style>
+    /* ===== ホームを整理（v2.24） ===== */
+    #pageStart .home-h, #pageStart .nx-h { font-size: 0.95rem !important; font-weight: 800 !important; color: #e8edf0 !important; padding: 12px 8px 6px !important; margin: 0 !important; }
+    #pageStart .home-h { border-top: 1px solid #2a3238; }
+    #pageStart .sp-head + .home-h { border-top: none; }
+    #pageStart .nx-h { padding-top: 10px !important; }
+    #pageStart .nx-row { margin: 0 !important; gap: 8px; }
+    #pageStart .nx-c { padding: 8px 10px; border-radius: 10px; }
+    /* 今日: 上に日付があるので、行の中の日付は出さない */
+    #homeToday .a-date, #homeToday .home-dt { display: none; }
+    #homeToday .a-row { padding: 0 !important; border: 0 !important; }
+    #homeToday .a-events { display: flex !important; gap: 8px; width: 100%; }
+    #homeToday .col-l, #homeToday .col-r { flex: 1 1 0; min-width: 0; }
+    #homeToday .col-l:empty, #homeToday .col-r:empty { display: none; }
+    #pageStart .home-off { font-size: 1.05rem !important; font-weight: 700 !important; color: #aab5bd !important; padding: 4px 8px !important; }
+    /* 給料: 今月と先月を1つにまとめる */
+    #pageStart .hm-money { border: 0; padding: 4px 8px 10px; gap: 16px; }
+    #pageStart .hm-money .sp-m-val { font-size: 1.45rem !important; }
+    .hm-last { margin-top: 8px; padding-top: 6px; border-top: 1px dashed #2a3238; font-size: 0.74rem; color: #aab5bd; }
+    .hm-last b { color: #e8edf0; font-size: 0.9rem; margin-left: 2px; }
+    .hm-last #lastActual { font-size: 0.7rem; }
+    /* 今週の予定: たたんでおく */
+    .hm-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 8px; }
+    .hm-fold > summary::-webkit-details-marker { display: none; }
+    .hm-fold > summary::after { content: '▸'; margin-left: auto; color: #aab5bd; transition: transform .15s; }
+    .hm-fold[open] > summary::after { transform: rotate(90deg); }
+    .hm-fold > summary small { font-size: 0.72rem; font-weight: 600; color: #aab5bd; }
+    .hm-fold #homeWeek { padding: 0 6px 8px; }
+  </style>
 </head>
 <body>
 
@@ -2269,36 +2298,27 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     <div class="nx-h">→ Next Schedule</div>
     <div id="homeNext" class="home-box"></div>
 
-    <div class="home-h">今週の予定 <small style="opacity:.6">今日から7日間</small></div>
-    <div id="homeWeek" class="home-box"></div>
-
-    <div class="home-h">今月の給料</div>
-      <div class="sp-money">
+    <div class="home-h">給料</div>
+      <div class="sp-money hm-money">
         <div>
           <div class="sp-m-label"><span class="c-yuto">ゆうと</span> <span id="salaryMonthText">今月</span>の給料</div>
           <div class="sp-m-val" id="salaryDisplay">--- 円</div>
           <div class="sp-m-sub" id="projectedMonthSalary" onclick="openTrial()" style="cursor:pointer;text-decoration:underline dotted;">見込み: --- 円</div>
           <div class="sp-m-sub" id="actualSub"></div>
+          <div class="hm-last"><span id="lastMonthText">先月</span>の給料 <b id="lastSalary">--- 円</b><div id="lastActual"></div></div>
         </div>
         <div class="sp-m-right">
           <div class="sp-m-label"><span class="c-yuma">ゆうま</span> <span id="salaryMonthText2">今月</span>の給料</div>
           <div class="sp-m-val" id="salaryDisplayBro">--- 円</div>
           <div class="sp-m-sub" id="broSub">&nbsp;</div>
+          <div class="hm-last"><span id="lastMonthText2">先月</span>の給料 <b id="lastSalaryBro">--- 円</b></div>
         </div>
       </div>
 
-    <div class="home-h">先月の給料</div>
-      <div class="sp-money">
-        <div>
-          <div class="sp-m-label"><span class="c-yuto">ゆうと</span> <span id="lastMonthText">先月</span>の給料</div>
-          <div class="sp-m-val" id="lastSalary">--- 円</div>
-          <div class="sp-m-sub" id="lastActual"></div>
-        </div>
-        <div class="sp-m-right">
-          <div class="sp-m-label"><span class="c-yuma">ゆうま</span> <span id="lastMonthText2">先月</span>の給料</div>
-          <div class="sp-m-val" id="lastSalaryBro">--- 円</div>
-        </div>
-      </div>
+    <details class="hm-fold">
+      <summary class="home-h">今週の予定 <small id="homeWeekCount"></small></summary>
+      <div id="homeWeek" class="home-box"></div>
+    </details>
 
     <div class="home-h">お知らせ</div>
     <div id="homeNotice" class="home-box"><div class="home-empty">読み込み中...</div></div>
@@ -2747,6 +2767,12 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
   // ===== パッチノート（変更のたびに先頭へ追加し、0.01ずつ上げる） =====
   const PATCH = [
+    { v: '2.24', d: '2027/1/1', items: [
+      'ホームを整理: 見出しの大きさと区切り線をそろえて、余白を少なく',
+      'ホーム: Today\'s Schedule の中の日付（上の日付と同じ）を出さないようにして、今日のバイトだけを表示',
+      'ホーム: 「今月の給料」と「先月の給料」を1つの「給料」にまとめ、先月の分は今月の下に小さく表示',
+      'ホーム: 「今週の予定」はたためるようにして、ふだんは閉じておく（見出しに何日あるかを表示）'
+    ] },
     { v: '2.23', d: '2027/1/1', items: [
       'ホーム: 「今週の予定」を追加。今日から7日間のバイトを、ゆうと・ゆうま別に一覧で表示（月をまたいでも出る）',
       '設定: 「文字の大きさ」を追加。小・標準・大・特大から選べて、この端末に覚えておく'
@@ -3169,6 +3195,8 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       </div>`);
     }
     box.innerHTML = rows.length ? rows.join('') : '<div class="home-empty">この7日間のバイトはありません</div>';
+    const cnt = document.getElementById('homeWeekCount');
+    if (cnt) cnt.textContent = rows.length ? `今日から7日間・${rows.length}日` : '今日から7日間・なし';
   }
 
   function renderHome() {
