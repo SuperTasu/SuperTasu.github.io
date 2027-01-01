@@ -1879,6 +1879,25 @@
     .a-date.a-hol:not(.a-today) { color: #f28b82; }
     .a-hname { font-size: 0.52rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   </style>
+  <style>
+    /* 文字の大きさ・今週の予定 */
+    .fs-sel { background: #121c22; color: #e8edf0; border: 1px solid #2a3238; border-radius: 8px; padding: 4px 8px; font-size: 16px; }
+    #homeWeek .wk-row { border-bottom: 1px solid #2a3238; }
+    #homeWeek .wk-row:last-child { border-bottom: none; }
+  </style>
+  <script>
+    // 文字の大きさ（この端末だけ）。標準=100%
+    (function () {
+      var v = 100; try { v = Number(localStorage.fontSize) || 100; } catch (e) {}
+      document.documentElement.style.fontSize = v + '%';
+      window.setFontSize = function (x) {
+        x = Number(x) || 100;
+        try { localStorage.fontSize = String(x); } catch (e) {}
+        document.documentElement.style.fontSize = x + '%';
+      };
+      document.addEventListener('DOMContentLoaded', function () { var s = document.getElementById('fontSizeSel'); if (s) s.value = String(v); });
+    })();
+  </script>
 </head>
 <body>
 
@@ -2250,6 +2269,9 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     <div class="nx-h">→ Next Schedule</div>
     <div id="homeNext" class="home-box"></div>
 
+    <div class="home-h">今週の予定 <small style="opacity:.6">今日から7日間</small></div>
+    <div id="homeWeek" class="home-box"></div>
+
     <div class="home-h">今月の給料</div>
       <div class="sp-money">
         <div>
@@ -2291,6 +2313,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     <a id="apkDlBtn" class="set-row" href="#" target="_blank" rel="noopener noreferrer" onclick="if (this.getAttribute('href') === '#') { alert('先にパスワードでページを開いてください'); return false; }"><span>APKをダウンロード <small style="opacity:.6"><span id="apkVer"></span></small></span><span class="ext-arrow">↓</span></a>
     <a id="pwRow" class="set-row" href="#" onclick="setSitePassword(); return false;"><span>ウェブのパスワード <small style="opacity:.6">決める・変える</small></span><span class="ext-arrow">›</span></a>
     <a id="lockRow" class="set-row" href="#" onclick="lockSite(); return false;"><span>この端末でロックする</span><span class="ext-arrow">›</span></a>
+    <label class="set-row" for="fontSizeSel"><span>文字の大きさ</span><select id="fontSizeSel" class="fs-sel" onchange="setFontSize(this.value)"><option value="90">小</option><option value="100">標準</option><option value="112">大</option><option value="125">特大</option></select></label>
     <div class="home-h">リンク</div>
     <a id="yumaSheetLink" class="set-row" hidden style="display:none" target="_blank" rel="noopener noreferrer"><span>ゆうま スプレッドシート</span><span class="ext-arrow">↗</span></a>
     <a class="set-row" href="https://supertasu.github.io/saize/" target="_blank" rel="noopener noreferrer"><span>GitHub <small style="opacity:.6">このサイト</small></span><span class="ext-arrow">↗</span></a>
@@ -2724,6 +2747,10 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
   // ===== パッチノート（変更のたびに先頭へ追加し、0.01ずつ上げる） =====
   const PATCH = [
+    { v: '2.23', d: '2027/1/1', items: [
+      'ホーム: 「今週の予定」を追加。今日から7日間のバイトを、ゆうと・ゆうま別に一覧で表示（月をまたいでも出る）',
+      '設定: 「文字の大きさ」を追加。小・標準・大・特大から選べて、この端末に覚えておく'
+    ] },
     { v: '2.22', d: '2027/1/1', items: [
       '予定のカレンダーに祝日を表示。日付を赤くして、祝日の名前を小さく出す（振替休日・国民の休日も）',
       'リストとシート表示でも、祝日の日付を赤く表示。本日の予定の日付の横にも祝日の名前を出す'
@@ -3116,6 +3143,34 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     }).withFailureHandler(none).getDashboardData(d.getFullYear(), m, false);
   }
 
+  // 今日から7日間の予定（月をまたいでも、次の月のデータから出す）
+  function renderWeek(now) {
+    const box = document.getElementById('homeWeek');
+    if (!box) return;
+    const d = window.siteData ? siteData() : null, pad = n => String(n).padStart(2, '0'), rows = [];
+    const wkn = ['日', '月', '火', '水', '木', '金', '土'];
+    for (let i = 0; i < 7; i++) {
+      const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+      const ds = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+      let s = currentShifts.find(x => x.dateStr === ds);
+      const inMonth = !!s;
+      if (!s && d && d.dashboard) {
+        const m = d.dashboard[t.getFullYear() + '-' + (t.getMonth() + 1)];
+        s = m && m.success ? (m.monthShifts || []).find(x => x.dateStr === ds) : null;
+      }
+      if (!s) continue;
+      const yu = s.isWork, ym = s.bro && s.bro.isWork;
+      if (!yu && !ym) continue;
+      const chip = (cls, who, w) => `<div class="a-chip ${cls}"><b>${who}</b><span>${escapeHtml(w.startTime)}〜${escapeHtml(w.endTime)}</span></div>`;
+      const hol = window.jpHoliday ? jpHoliday(ds) : '';
+      rows.push(`<div class="a-row wk-row" ${inMonth ? `onclick="openEditModal('${ds}')"` : ''}>
+        <div class="a-date ${i === 0 ? 'a-today' : ''}${hol ? ' a-hol' : ''}"><div class="a-dow">${wkn[t.getDay()]}</div><div class="a-day">${t.getDate()}</div></div>
+        <div class="a-events"><div class="col-l">${yu ? chip('yuto', 'ゆうと', s) : ''}</div><div class="col-r">${ym ? chip('yuma', 'ゆうま', s.bro) : ''}</div></div>
+      </div>`);
+    }
+    box.innerHTML = rows.length ? rows.join('') : '<div class="home-empty">この7日間のバイトはありません</div>';
+  }
+
   function renderHome() {
     const now = new Date();
     const wk = ['日', '月', '火', '水', '木', '金', '土'][now.getDay()];
@@ -3145,6 +3200,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       return `<div class="nx-c ${cls}" onclick="openEditModal('${n.dateStr}')"><b>${name}</b><span>${p[1]}/${p[2]}（${wkn[n.dayOfWeek]}）<br>${escapeHtml(w.startTime)}〜${escapeHtml(w.endTime)}</span></div>`;
     };
     renderLastMonth(now);
+    renderWeek(now);
     nextEl.innerHTML = '<div class="nx-row">' + nx('ゆうと', 'yuto', x => x) + nx('ゆうま', 'yuma', x => x.bro || {}) + '</div>';
   }
 
