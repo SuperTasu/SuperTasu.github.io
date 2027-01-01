@@ -7,6 +7,7 @@
   <script src="chart.umd.min.js"></script>
   <script src="bridge.js"></script>
   <script src="sheet.js"></script>
+  <script src="holiday.js"></script>
   <script src="notice.js"></script>
   <style>
     :root {
@@ -1870,6 +1871,14 @@
       #pageShiftApp .sp-head { column-gap: 3px; }
     }
   </style>
+  <style>
+    /* 祝日（holiday.js） */
+    .d-num.hol, .d-num.hol.sun { color: #f28b82; }
+    .d-today .d-num.hol { color: #fff; }
+    .d-hol { font-size: 0.5rem; line-height: 1.2; color: #f28b82; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: -1px 1px 0; }
+    .a-date.a-hol:not(.a-today) { color: #f28b82; }
+    .a-hname { font-size: 0.52rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  </style>
 </head>
 <body>
 
@@ -2715,6 +2724,10 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
   // ===== パッチノート（変更のたびに先頭へ追加し、0.01ずつ上げる） =====
   const PATCH = [
+    { v: '2.22', d: '2027/1/1', items: [
+      '予定のカレンダーに祝日を表示。日付を赤くして、祝日の名前を小さく出す（振替休日・国民の休日も）',
+      'リストとシート表示でも、祝日の日付を赤く表示。本日の予定の日付の横にも祝日の名前を出す'
+    ] },
     { v: '2.21', d: '2027/1/1', items: [
       'シート表示: 右下のボタンで、ゆうまの表（下の表）へすぐ移れるように。下にいるときは、ゆうとの表へ戻るボタンになる'
     ] },
@@ -4045,6 +4058,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     return s.isWork || !!bw;
   }
 
+  function holOf(s) { return window.jpHoliday ? jpHoliday(s.dateStr) : ''; }
   function renderShiftList(shifts) {
     const container = document.getElementById('shiftList');
     const rows = shifts.filter(isWorkInView);
@@ -4064,9 +4078,10 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       }
       return `
         <div class="a-row" onclick="openEditModal('${s.dateStr}')">
-          <div class="a-date ${s.isToday ? 'a-today' : ''}">
+          <div class="a-date ${s.isToday ? 'a-today' : ''}${holOf(s) ? ' a-hol' : ''}">
             <div class="a-dow">${s.week}</div>
             <div class="a-day">${s.displayDate.split('/')[1]}</div>
+            ${holOf(s) ? `<div class="a-hname">${escapeHtml(holOf(s))}</div>` : ''}
           </div>
           <div class="a-events"><div class="col-l">${L}</div><div class="col-r">${R}</div></div>
         </div>
@@ -4121,7 +4136,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     const body = document.getElementById('dpBody');
     if (!s) { body.innerHTML = ''; document.getElementById('dpDate').innerText = ''; return; }
     document.getElementById('dpTitle').innerText = s.isToday ? 'TODAY / 本日の予定' : '予定';
-    document.getElementById('dpDate').innerText = `${s.displayDate} ${s.week}`;
+    document.getElementById('dpDate').innerText = `${s.displayDate} ${s.week}` + (window.jpHoliday && jpHoliday(s.dateStr) ? ' ' + jpHoliday(s.dateStr) : '');
     const b = s.bro || {};
     const trk = (st, en, col) => {
       const A = 480, B = 1440; let a = parseHM(st), z = parseHM(en);
@@ -4282,7 +4297,8 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
 
     shifts.forEach(s => {
       const dayNum = s.displayDate.split('/')[1];
-      const numCls = s.dayOfWeek === 0 ? 'sun' : (s.dayOfWeek === 6 ? 'sat' : '');
+      const hol = window.jpHoliday ? jpHoliday(s.dateStr) : '';
+      const numCls = hol ? 'hol' : s.dayOfWeek === 0 ? 'sun' : (s.dayOfWeek === 6 ? 'sat' : '');
       const b = s.bro || { isWork: false };
       let chips = '';
       if (personView !== 'yuma' && s.isWork) {
@@ -4294,6 +4310,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       cells.push(`
         <div class="d-cell ${s.isToday ? 'd-today' : ''} ${s.dateStr === selectedDate ? 'd-sel' : ''} " data-d="${s.dateStr}" onclick="selectDay('${s.dateStr}')">
           <div class="d-num ${numCls}">${dayNum}</div>
+          ${hol ? `<div class="d-hol">${escapeHtml(hol)}</div>` : ''}
           ${chips}
           ${logMark(s.dateStr)}
         </div>

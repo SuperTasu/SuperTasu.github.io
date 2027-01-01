@@ -22,7 +22,7 @@
     '.sv table{border-collapse:separate;border-spacing:0}.sv th,.sv td{border-right:1px solid #2a3238;border-bottom:1px solid #2a3238;height:30px;padding:0 5px;white-space:nowrap}' +
     '.sv th{background:#0f171c;color:#7d8890;font-weight:700;font-size:11px;text-align:center;position:sticky;z-index:1}.sv thead th{top:0;height:24px}.sv tbody th{left:0;min-width:34px}.sv thead th:first-child{left:0;z-index:2}' +
     '.sv td{min-width:76px;cursor:cell;background:#0a1014;font-variant-numeric:tabular-nums}.sv td.n{text-align:right}.sv td.z{color:#5d6870}.sv td.h{background:#121c22;color:#aab5bd;font-weight:700;font-size:12px}' +
-    '.sv td.sat{color:#3b9ae1}.sv td.today span{background:#f2283c;color:#fff;font-weight:800;border-radius:999px;padding:3px 8px;margin-left:-4px}' +
+    '.sv td.sat{color:#3b9ae1}.sv td.hol{color:#f87171}.sv td.today span{background:#f2283c;color:#fff;font-weight:800;border-radius:999px;padding:3px 8px;margin-left:-4px}' +
     '.sv td.yuto,.sv td.yuma{padding:0 3px}.sv td.yuto span,.sv td.yuma span{display:block;border-radius:3px;padding:2px 4px;text-align:center;color:#fff;font-weight:700}.sv td.yuto span{background:#3d6fd0}.sv td.yuma span{background:#c9622f}' +
     '.sv td.on{box-shadow:inset 0 0 0 2px #3b9ae1}.sv th.on{background:#1d3444;color:#8ac4f5}' +
     '.sv-tabs{display:flex;align-items:center;gap:4px;border-top:1px solid #2a3238;background:#0f171c;height:62px;padding:0 330px 0 6px}@media(max-width:899px){.sv{padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}.sv-tabs{height:46px;padding-right:6px}}.sv-tabs button{border:0;background:none;border-radius:999px;height:36px;padding:0 13px;color:#aab5bd;font-weight:700;white-space:nowrap}.sv-tabs .on{background:#173848;color:#5cc3f5}.sv-tabs .sv-plus{font-size:1.3rem;font-weight:400;color:#5cc3f5}' +
@@ -238,7 +238,7 @@
       if (heads.indexOf(r) >= 0 || (!month && r === 1)) return 'h';
       if (!month) return '';
       const day = dayOf(text('A' + r));
-      if (day && dayOf(t)) return day.toDateString() === now.toDateString() ? 'today' : day.getDay() === 6 ? 'sat' : '';
+      if (day && dayOf(t)) return day.toDateString() === now.toDateString() ? 'today' : window.jpHoliday && jpHoliday(day.getFullYear() + '-' + (day.getMonth() + 1) + '-' + day.getDate()) ? 'hol' : day.getDay() === 6 ? 'sat' : '';
       if (day && /^\d{1,2}:\d{2}$/.test(t)) {
         // 新しい形は上がゆうと、下がゆうま。前の形はゆうまが右側（N・O列）
         if (c === 2 || c === 3) return heads.length > 1 && r > heads[1] ? 'yuma' : 'yuto';
