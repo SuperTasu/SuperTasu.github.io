@@ -9,7 +9,10 @@
     '.sv-head{display:flex;align-items:center;gap:8px;padding:6px 10px;background:#0f171c;border-bottom:1px solid #2a3238}' +
     '.sv-mon{position:relative;font-size:1.25rem;font-weight:800;letter-spacing:.02em;color:#fff;white-space:nowrap}.sv-mon small{font-size:.7rem;color:#aab5bd;margin-left:4px}.sv-mon select{position:absolute;inset:0;width:100%;opacity:0;font-size:16px;cursor:pointer}.sv-mon:focus-within{outline:2px solid #3b9ae1;border-radius:4px}' +
     '.sv .sv-year{background:transparent;border:0;color:#fff;font-size:1.15rem;font-weight:800}.sv option{background:#121c22;color:#e8edf0}' +
-    '.sv-sw{margin-left:auto;display:flex;background:#121c22;border:1px solid #2a3238;border-radius:8px;padding:2px}.sv-sw button{width:36px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:none;color:#aab5bd}.sv-sw .on{background:#2a3a44;color:#fff}' +
+    '.sv-head{flex-wrap:wrap;row-gap:4px}.sv-mode{display:flex;background:#121c22;border:1px solid #2a3238;border-radius:8px;padding:2px}.sv-mode button{width:36px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:none;color:#aab5bd}.sv-mode .on{background:#2a3a44;color:#fff}' +
+    '.sv-acts{margin-left:auto;display:flex;align-items:center;gap:4px}.sv-upd{font-size:.6rem;line-height:1.15;color:#8a949b;text-align:right;white-space:nowrap}.sv-upd b{color:#c3c8de}.sv-acts .sp-icon{width:34px;height:34px}.sv .sv-new{width:44px;height:32px;border:0;border-radius:12px;background:#8ab4f8;color:#0b1530;font-size:1.4rem;line-height:1}body.ro .sv .sv-new{display:none}' +
+    '@media(max-width:600px){.sv-acts{display:contents}.sv-head .nt-bell{margin-left:auto}.sv-head::after{content:"";order:1;flex:0 0 100%}.sv-mode{order:2}.sv-upd{order:3;margin:0 auto}.sv-head .sv-sw{order:4;margin-left:0}.sv-mode button,.sv-sw button{width:40px;height:26px}}' +
+    '.sv-sw{display:flex;background:#121c22;border:1px solid #2a3238;border-radius:8px;padding:2px}.sv-sw button{width:36px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:none;color:#aab5bd}.sv-sw .on{background:#2a3a44;color:#fff}' +
     '.sv-bar{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #2a3238;background:#0f171c}' +
     '.sv-at{min-width:38px;text-align:center;font-weight:800;color:#8ac4f5}.sv-bar input{flex:1;min-width:0;height:36px;font-size:16px;border:1px solid #2a3238;border-radius:6px;padding:0 8px;background:#121c22;color:#fff}.sv-bar input:focus{outline:2px solid #3b9ae1;outline-offset:-1px}' +
     '.sv-bar input[readonly]{background:#0f171c;color:#aab5bd}.sv-bar .sv-ok{height:36px;border:0;border-radius:6px;background:#3b9ae1;color:#fff;font-weight:700;padding:0 14px;white-space:nowrap}.sv-bar button:disabled{opacity:.4;cursor:default}.sv-bar select{height:36px;border:1px solid #2a3238;border-radius:6px;background:#121c22}' +
@@ -26,6 +29,7 @@
     '.sv-add{display:flex;gap:8px;align-items:center;padding:8px;border-top:1px solid #2a3238;background:#0f171c;flex-wrap:wrap}.sv-add[hidden]{display:none}.sv-add select,.sv-add button{height:36px;border:1px solid #2a3238;border-radius:6px;background:#121c22;padding:0 10px}.sv-add .sv-make{background:#3b9ae1;border-color:#3b9ae1;color:#fff;font-weight:700}';
   const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
 
+  let watch = null, onData0 = null;
   let el = null, year = 0, name = '', at = 'A1', base = '', dirty = false, busy = false, changed = false;
   const q = function (s) { return el.querySelector(s); };
   const esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -45,7 +49,8 @@
     el.className = 'sv';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', 'シート表示');
-    el.innerHTML = '<style>' + CSS + '</style><div class="sv-head"><span class="sv-mon"><span class="sv-name"></span><small>▾</small><select class="sv-pick" aria-label="シートを選ぶ"></select></span><select class="sv-year" aria-label="年"></select><span class="sv-sw" role="group" aria-label="表示切り替え"></span></div>' +
+    el.innerHTML = '<style>' + CSS + '</style><div class="sv-head"><span class="sv-mon"><span class="sv-name"></span><small>▾</small><select class="sv-pick" aria-label="シートを選ぶ"></select></span><select class="sv-year" aria-label="年"></select><span class="sv-mode" role="group" aria-label="表示モード"></span><span class="sv-sw" role="group" aria-label="表示切り替え"></span>' +
+      '<span class="sv-acts"><span class="sv-upd"></span><button type="button" class="sp-icon sp-refresh sv-reload" aria-label="更新">&#8635;</button><button type="button" class="sv-new" aria-label="シフト追加">+</button></span></div>' +
       '<form class="sv-bar"><span class="sv-at">A1</span>' +
       '<input class="sv-in" autocomplete="off" autocapitalize="off" aria-label="セルの内容"><select class="sv-color" aria-label="文字の色" hidden><option value="">黒</option><option value="#0000ff">青（収入）</option><option value="#ff0000">赤（支出）</option></select><button type="submit" class="sv-ok" disabled>保存</button></form>' +
       '<div class="sv-msg" role="alert"></div><div class="sv-grid"></div>' +
@@ -62,6 +67,35 @@
       else { b.className = 'sv-to' + k; b.onclick = function () { close(k.toLowerCase()); }; }
       q('.sv-sw').appendChild(b);
     });
+    // 予定のページの上と同じボタンを全部出す: 人間用・AI用、最終更新、お知らせ、更新、＋
+    [['Human', 'human'], ['AI', 'ai']].forEach(function (k) {
+      const b = document.createElement('button'), src = document.getElementById('mode' + k[0]);
+      if (!src) return;
+      b.type = 'button'; b.innerHTML = src.innerHTML; b.setAttribute('aria-label', src.getAttribute('aria-label'));
+      if (k[1] === 'human') { b.className = 'on'; b.setAttribute('aria-current', 'true'); }
+      else { b.className = 'sv-toAI'; b.onclick = function () { close(null, function () { window.setMode('ai'); }); }; }
+      q('.sv-mode').appendChild(b);
+    });
+    const bell = document.querySelector('#pageShiftApp .nt-bell');
+    if (bell) q('.sv-acts').insertBefore(bell.cloneNode(true), q('.sv-reload'));
+    const upd = document.getElementById('lastUpd');
+    const showUpd = function () { if (el) q('.sv-upd').innerHTML = upd ? upd.innerHTML : ''; };
+    showUpd();
+    watch = upd ? new MutationObserver(showUpd) : null;
+    if (watch) watch.observe(upd, { childList: true, subtree: true, characterData: true });
+    q('.sv-reload').onclick = function () {
+      leave(function () {
+        if (window.loadDashboard) window.loadDashboard(true, true);
+        window.siteLatest().then(function () { if (el && !dirty && !busy) draw(); }, function (e) { if (el) msg(e.message); });
+      });
+    };
+    q('.sv-new').onclick = function () { leave(function () { window.openModal(); }); };
+    // ＋やほかの端末で予定が変わったら、シートも新しくする
+    onData0 = window.onData || null;
+    window.onData = function (d) {
+      if (onData0) onData0(d);
+      if (el && d && d.book && year && d.book.years[year] && !dirty && !busy) { if (!sheet()) name = (sheets()[0] || {}).n || ''; draw(); }
+    };
     q('.sv-pick').onchange = function () { const n = this.value; this.value = name; leave(function () { name = n; at = 'A1'; draw(); }); };
     q('.sv-in').oninput = mark;
     q('.sv-color').onchange = mark;
@@ -98,6 +132,8 @@
   function close(view, then) {
     leave(function () {
       el.remove(); el = null;
+      if (watch) { watch.disconnect(); watch = null; }
+      window.onData = onData0; onData0 = null;
       document.body.style.overflow = '';
       if (view) window.setScheduleView(view);
       if (window.onSheetClosed) window.onSheetClosed(changed);
