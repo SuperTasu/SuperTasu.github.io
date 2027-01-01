@@ -1833,6 +1833,17 @@
       .salary-dock { bottom: calc(66px + env(safe-area-inset-bottom, 0px)) !important; padding-right: 8px !important; }
       #pageShiftApp { height: calc(100dvh - var(--dock-h) - 74px - env(safe-area-inset-bottom, 0px)) !important; }
       #pageStart, #pageHome, #pageSettings { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; }
+      /* 左右の余白をなくす */
+      body, body.dock-on { padding-left: 0 !important; padding-right: 0 !important; }
+      .plain-page { padding-left: 0 !important; padding-right: 0 !important; }
+      #pageHome { padding-left: 4px !important; padding-right: 4px !important; }
+      .sp-panel.plain { padding-left: 0 !important; padding-right: 0 !important; }
+      .sp-panel.plain .sp-head, #pageShiftApp .sp-head, #pageShiftApp .day-panel { border-left: 0; border-right: 0; }
+      .home-box, .nx-row { padding: 0 4px !important; margin-left: 0 !important; margin-right: 0 !important; }
+      .home-box > .nx-row { padding: 0 !important; }
+      .home-h { padding-left: 8px; padding-right: 8px; }
+      .nx-h { padding-left: 8px !important; }
+      .salary-dock { left: 0 !important; right: 0 !important; border-left: 0 !important; border-right: 0 !important; border-radius: 0 !important; }
     }
     @media (max-width: 400px) {
       .salary-dock { gap: 5px !important; }
@@ -2185,8 +2196,10 @@ off  誰  日付
   off yuto 12/24
 
 【更新・確認した日時を記録する】
-updated  [日付 時刻]   更新（追加・変更）した日時
+updated  [誰] [日付 時刻]   更新（追加・変更）した日時。誰の予定かも付けられる
 checked  [日付 時刻]   予定を確認した日時（変更なし）
+  updated yuto
+  updated yuto yuma
   updated 12/25 14:30
   checked 2026-12-25 9:00
   checked            （日時を省略すると今の時刻）
@@ -2240,6 +2253,19 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
           <div class="sp-m-label"><span class="c-yuma">ゆうま</span> <span id="salaryMonthText2">今月</span>の給料</div>
           <div class="sp-m-val" id="salaryDisplayBro">--- 円</div>
           <div class="sp-m-sub" id="broSub">&nbsp;</div>
+        </div>
+      </div>
+
+    <div class="home-h">先月の給料</div>
+      <div class="sp-money">
+        <div>
+          <div class="sp-m-label"><span class="c-yuto">ゆうと</span> <span id="lastMonthText">先月</span>の給料</div>
+          <div class="sp-m-val" id="lastSalary">--- 円</div>
+          <div class="sp-m-sub" id="lastActual"></div>
+        </div>
+        <div class="sp-m-right">
+          <div class="sp-m-label"><span class="c-yuma">ゆうま</span> <span id="lastMonthText2">先月</span>の給料</div>
+          <div class="sp-m-val" id="lastSalaryBro">--- 円</div>
         </div>
       </div>
 
@@ -2689,6 +2715,12 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
   }
   // ===== パッチノート（変更のたびに先頭へ追加し、0.01ずつ上げる） =====
   const PATCH = [
+    { v: '2.19', d: '2027/1/1', items: [
+      'スマホ: 左右の余白をなくし、画面の横幅いっぱいに表示',
+      'ホーム: 先月の給料も表示。ゆうとの給料にも3けたごとのカンマを付けた',
+      'ホーム: Next Scheduleの「あと◯日」をなくし、日付と時間を2行に分けた',
+      'AI用コード: updated のあとに yuto / yuma を書いて、だれの予定を更新したかを付けられるように'
+    ] },
     { v: '2.18', d: '2026/12/30', items: [
       '下のタブを、画面から少し浮いた丸いバーに変更。アイコンだけを並べ、選んでいるタブは塗りつぶしのアイコンで表示'
     ] },
@@ -2885,6 +2917,8 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     const isChk = ['checked', 'check', '確認'].indexOf(cmd) >= 0;
     if (isUpd || isChk) {
       let t = Date.now();
+      const names = { yuto: 'yuto', 'ゆうと': 'yuto', yuma: 'yuma', 'ゆうま': 'yuma' }, who = [];
+      while (tk.length && names[tk[0].toLowerCase()]) { const w = names[tk.shift().toLowerCase()]; if (who.indexOf(w) < 0) who.push(w); }
       if (tk.length && tk[0].toLowerCase() !== 'now') {
         const sd = aiDate(tk[0]);
         if (!sd) throw new Error('日付が読み取れません（例: updated 12/25 14:30）');
@@ -2893,7 +2927,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
         const q = sd.split('-');
         t = new Date(+q[0], +q[1] - 1, +q[2], +tm.slice(0, 2), +tm.slice(3, 5)).getTime();
       }
-      return { op: 'stamp', kind: isUpd ? 'update' : 'check', t: t };
+      return { op: 'stamp', kind: isUpd ? 'update' : 'check', t: t, who: who };
     }
     if (!isSet && !isOff) throw new Error('命令は set / off / updated / checked で始めてください');
     const w = (tk.shift() || '').toLowerCase();
@@ -2929,15 +2963,27 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     out.textContent = '実行中...';
     const msgs = [];
     let okN = 0, chgN = 0, updStamped = false;
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
+    const done = [], failed = [], told = [];
+    // 更新・確認の記録は、予定の変更が全部終わってから
+    const isStamp = l => /^(updated|update|更新|checked|check|確認)(\s|$)/i.test(l);
+    const order = lines.filter(l => !isStamp(l)).concat(lines.filter(isStamp));
+    // 通知する人: 書いてある人（なければ今回変えた人）。変更が1つも成功しなかった人は入れない
+    const tell = function (who) {
+      const list = (who.length ? who : done).filter(w => (done.indexOf(w) >= 0 || failed.indexOf(w) < 0) && told.indexOf(w) < 0);
+      list.forEach(w => told.push(w));
+      return list.join(',');
+    };
+    for (let i = 0; i < order.length; i++) {
+      const line = order[i];
+      let chgWho = '';
       try {
         const c = aiParse(line);
+        if (c.op !== 'stamp') chgWho = c.who;
         const cur = currentShifts.find(function (s) { return s.dateStr === c.ds; });
         const x = cur ? (c.who === 'yuma' ? cur.bro : cur) : null;
         let r;
         if (c.op === 'stamp') {
-          r = await aiCall('setAiStamp', c.kind, c.t, 'AI');
+          r = await aiCall('setAiStamp', c.kind, c.t, 'AI', c.kind === 'update' ? tell(c.who) : '');
           if (r && r.success && c.kind === 'update') updStamped = true;
         } else if (c.op === 'off') {
           r = await aiCall(c.who === 'yuma' ? 'deleteBroShift' : 'deleteShift', c.ds);
@@ -2947,13 +2993,15 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
           if (c.who === 'yuma') r = await aiCall('updateBroShift', c.ds, c.st, c.en, rest, ot);
           else r = await aiCall('updateShift', c.ds, c.st, c.en, c.opts.role !== undefined ? c.opts.role : (x && x.role) || '', rest, ot, c.opts.by || 'AI');
         }
-        if (r && r.success) { okN++; if (c.op !== 'stamp') chgN++; msgs.push('<span class="ok">✓</span> ' + escapeHtml(line)); }
+        if (r && r.success) { okN++; if (chgWho) { chgN++; if (done.indexOf(chgWho) < 0) done.push(chgWho); } msgs.push('<span class="ok">✓</span> ' + escapeHtml(line)); }
         else msgs.push('<span class="ng">✗</span> ' + escapeHtml(line) + ' → ' + escapeHtml((r && r.message) || '失敗しました'));
+        if (chgWho && !(r && r.success)) failed.push(chgWho);
       } catch (e) {
+        if (chgWho) failed.push(chgWho);
         msgs.push('<span class="ng">✗</span> ' + escapeHtml(line) + ' → ' + escapeHtml(e.message || String(e)));
       }
     }
-    if (chgN && !updStamped) { try { await aiCall('setAiStamp', 'update', Date.now(), 'AI（自動）'); } catch (e) {} }
+    if (chgN && !updStamped) { try { await aiCall('setAiStamp', 'update', Date.now(), 'AI（自動）', tell([])); } catch (e) {} }
     out.innerHTML = msgs.join('\n') + '\n\n' + okN + '/' + lines.length + ' 件 成功';
     if (okN) { logLoadedAt = 0; loadDashboard(false, true); loadAnalysisData(true); try { loadChangeLog(true); } catch (e) {} }
   }
@@ -2992,7 +3040,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       'ルールにない書き方はしないでください。\n\n' +
       '===== ルール =====\n' + usage + '\n\n' +
       '===== 今月の予定（現在） =====\n' + document.getElementById('aiDump').value + '\n\n' +
-      '===== 記録 =====\n最終更新: ' + stampTxt(aiStamps.update).replace(/<[^>]+>/g, '') + '\n最終確認: ' + stampTxt(aiStamps.check).replace(/<[^>]+>/g, '') + '\n（予定を変えたら最後に updated 日付 時刻、確認だけなら checked 日付 時刻 の行を入れてください）\n\n' +
+      '===== 記録 =====\n最終更新: ' + stampTxt(aiStamps.update).replace(/<[^>]+>/g, '') + '\n最終確認: ' + stampTxt(aiStamps.check).replace(/<[^>]+>/g, '') + '\n（予定を変えたら最後に updated 誰 日付 時刻、確認だけなら checked 日付 時刻 の行を入れてください）\n\n' +
       '===== 私の依頼 =====\n（ここに書く。例: 12/24と12/25のゆうとを18時から21時にして、26日のゆうまは休みにして）\n';
     aiCopyText(text, document.getElementById('aiCopyUsage'), 'AIに送る文をコピー');
   }
@@ -3034,6 +3082,20 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
     if (p && p.classList.contains('open') && !p.contains(e.target)) p.classList.remove('open');
   });
 
+  // 先月の給料（年をまたいでも前の月を出す）
+  function renderLastMonth(now) {
+    const d = new Date(now.getFullYear(), now.getMonth() - 1, 1), m = d.getMonth() + 1;
+    const set = (id, t) => { document.getElementById(id).innerText = t; };
+    set('lastMonthText', m + '月'); set('lastMonthText2', m + '月');
+    const none = () => { set('lastSalary', '--- 円'); set('lastSalaryBro', '--- 円'); set('lastActual', ''); };
+    google.script.run.withSuccessHandler(function (res) {
+      if (!res || !res.success) { none(); return; }
+      set('lastSalary', (res.salaryNum || 0).toLocaleString() + ' 円');
+      set('lastSalaryBro', (res.broTotal || 0).toLocaleString() + ' 円');
+      set('lastActual', res.actualSalary ? '実際: ' + res.actualSalary.toLocaleString() + ' 円' : '');
+    }).withFailureHandler(none).getDashboardData(d.getFullYear(), m, false);
+  }
+
   function renderHome() {
     const now = new Date();
     const wk = ['日', '月', '火', '水', '木', '金', '土'][now.getDay()];
@@ -3060,8 +3122,9 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
       const n = currentShifts.find(x => x.dateStr > todayKey && pick(x).isWork);
       if (!n) return `<div class="nx-c ${cls}"><b>${name}</b><span>今月の残りはありません</span></div>`;
       const w = pick(n), p = n.dateStr.split('-').map(Number);
-      return `<div class="nx-c ${cls}" onclick="openEditModal('${n.dateStr}')"><b>${name}</b><span>${p[1]}/${p[2]}（${wkn[n.dayOfWeek]}）${escapeHtml(w.startTime)}〜${escapeHtml(w.endTime)}・あと${daysUntil(n.dateStr)}日</span></div>`;
+      return `<div class="nx-c ${cls}" onclick="openEditModal('${n.dateStr}')"><b>${name}</b><span>${p[1]}/${p[2]}（${wkn[n.dayOfWeek]}）<br>${escapeHtml(w.startTime)}〜${escapeHtml(w.endTime)}</span></div>`;
     };
+    renderLastMonth(now);
     nextEl.innerHTML = '<div class="nx-row">' + nx('ゆうと', 'yuto', x => x) + nx('ゆうま', 'yuma', x => x.bro || {}) + '</div>';
   }
 
@@ -3790,6 +3853,7 @@ set / off が1つでも成功すると、updated を書かなくても今の時�
           return;
         }
 
+        res.salary = String(res.salary).replace(/\d{4,}/g, n => Number(n).toLocaleString());
         document.getElementById('salaryDisplay').innerText = res.salary;
         updateSpreadsheetLink(res.spreadsheetUrl);
 
